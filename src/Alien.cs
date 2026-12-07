@@ -42,6 +42,9 @@ namespace Duo
             Visor = new SolidBrush(Color.FromArgb(40, 53, 59)),
             Left = new SolidBrush(Color.FromArgb(226, 117, 67)), Right = new SolidBrush(Color.FromArgb(66, 175, 125)),
             LeftLight = new SolidBrush(Orange), RightLight = new SolidBrush(Green),
+            LensRim = new SolidBrush(Color.FromArgb(115, 25, 35)),
+            LensRed = new SolidBrush(Color.FromArgb(245, 44, 47)),
+            LensCore = new SolidBrush(Color.FromArgb(255, 196, 76)),
             LeftShade = new SolidBrush(Color.FromArgb(171, 85, 55)), RightShade = new SolidBrush(Color.FromArgb(47, 128, 100));
         internal static void Draw(Graphics g, int x, int y, int scale, int frame, Reading left, Reading right, DateTime now, bool pause)
         {
@@ -58,8 +61,8 @@ namespace Duo
                         pixel == '-' ? (l ? LeftShade : RightShade) : (l ? Left : Right);
                     g.FillRectangle(brush, x + col * scale, y + row * scale, scale, scale);
                 }
-            Eye(g, x + 8 * scale, y + 14 * scale, scale, frame, LeftLight, left, now, pause);
-            Eye(g, x + 19 * scale, y + 14 * scale, scale, frame, RightLight, right, now, pause);
+            Eye(g, x + 8 * scale, y + 14 * scale, scale, frame, LeftLight, left, now, pause, false);
+            Eye(g, x + 19 * scale, y + 14 * scale, scale, frame, LensRed, right, now, pause, true);
             Beacon(g, x + 7 * scale, y + scale, scale, LeftLight, left, now, pause);
             Beacon(g, x + 23 * scale, y + scale, scale, RightLight, right, now, pause);
         }
@@ -70,9 +73,26 @@ namespace Duo
             g.FillRectangle(lamp, x, y, 2*s, s);
             if (!paused && reading.Working(now)) g.FillRectangle(Brushes.Ivory, x, y, s, s);
         }
-        static void Eye(Graphics g, int x, int y, int s, int frame, Brush color, Reading r, DateTime now, bool paused)
+        static void Eye(Graphics g, int x, int y, int s, int frame, Brush color, Reading r, DateTime now, bool paused, bool lens)
         {
             if (paused || frame % 23 == 21) { g.FillRectangle(color, x, y + s, 5 * s, s); return; }
+            if (lens)
+            {
+                g.FillRectangle(LensRim, x+s, y-s, 3*s, 5*s);
+                g.FillRectangle(LensRim, x, y, 5*s, 3*s);
+                g.FillRectangle(LensRed, x+s, y, 3*s, 3*s);
+                if (r.Alert)
+                {
+                    g.FillRectangle(LensCore, x+2*s, y-s, s, 3*s);
+                    g.FillRectangle(LensCore, x+2*s, y+3*s, s, s);
+                }
+                else
+                {
+                    bool pulse = r.Working(now) && frame % 6 < 3;
+                    g.FillRectangle(pulse ? Brushes.LightYellow : LensCore, x+2*s, y+s, s, s);
+                }
+                return;
+            }
             if (r.Alert)
             {
                 g.FillRectangle(color, x + 2*s, y - s, s, 3*s);

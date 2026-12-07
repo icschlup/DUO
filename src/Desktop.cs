@@ -79,6 +79,8 @@ namespace Duo
         readonly Font body = new Font("Segoe UI", 9);
         readonly Font small = new Font("Segoe UI", 8);
         readonly Font digits = new Font("Consolas", 10, FontStyle.Bold);
+        readonly Font handFont = new Font("Consolas", 13, FontStyle.Bold, GraphicsUnit.Pixel);
+        internal const int HandMargin = 32;
         static readonly Color Key = Color.Magenta, Panel = Color.FromArgb(26, 35, 39),
             Muted = Color.FromArgb(172, 190, 190), Bright = Color.FromArgb(239, 246, 241);
         Reading c = new Reading(), x = new Reading();
@@ -154,14 +156,22 @@ namespace Duo
             }
             menu.Items.Add(languages);
             menu.Items.Add(new ToolStripSeparator());
+            AddCommand(UiLabel.About, delegate { ShowAbout(); });
             AddCommand(UiLabel.Quit, delegate { Close(); });
             ApplyLanguage();
             ContextMenuStrip = menu;
             LayoutPet(); TopMost = prefs.Pin;
             var desktop = Screen.PrimaryScreen.WorkingArea;
             Location = new Point(desktop.Right - Width - 24, desktop.Bottom - Height - 24);
-            var saved = new Rectangle(new Point(prefs.X, prefs.Y), Size);
-            if (prefs.X != Int32.MinValue && Screen.AllScreens.Any(s => s.WorkingArea.Contains(saved))) Location = saved.Location;
+            if (prefs.X != Int32.MinValue)
+            {
+                var saved = new Rectangle(prefs.X, prefs.Y, prefs.Hud ? Width : 108, Height);
+                if (Screen.AllScreens.Any(s => s.WorkingArea.Contains(saved)))
+                {
+                    Location = new Point(saved.Left - (prefs.Hud ? 0 : HandMargin), saved.Top);
+                    Clamp();
+                }
+            }
             polling.Tick += async delegate { polling.Stop(); await Collect(); };
             animation.Tick += delegate { frame = (frame + 1) % 276; AdvancePlay(DateTime.UtcNow); Invalidate(new Rectangle(0, 0, Width, 88)); };
             Shown += delegate { LayoutPet(); Clamp(); Schedule(1); AnimationSpeed(); };
@@ -206,6 +216,40 @@ namespace Duo
         {
             menu.Items.Add(new ToolStripMenuItem(ui[label], null, click) { Tag = label });
         }
+        void ShowAbout()
+        {
+            using (var dialog = new Form())
+            {
+                dialog.Text = ui[UiLabel.About] + " · DUO";
+                dialog.Icon = alienIcon;
+                dialog.FormBorderStyle = FormBorderStyle.FixedDialog;
+                dialog.MaximizeBox = dialog.MinimizeBox = dialog.ShowInTaskbar = false;
+                dialog.StartPosition = Visible ? FormStartPosition.CenterParent : FormStartPosition.CenterScreen;
+                dialog.TopMost = TopMost;
+                dialog.BackColor = Panel;
+                dialog.ForeColor = Bright;
+                dialog.Font = body;
+                dialog.AutoSize = true;
+                dialog.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+                var layout = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                    ColumnCount = 1, Dock = DockStyle.Fill, Padding = new Padding(18) };
+                dialog.Controls.Add(layout);
+                Action<string,Font,Color,int> line = (text,font,color,space) => layout.Controls.Add(new Label {
+                    Text = text, Font = font, ForeColor = color, AutoSize = true, UseMnemonic = false,
+                    MaximumSize = new Size(360,0), Margin = new Padding(0,space,0,0) });
+                line(ui[UiLabel.Title], head, Bright, 0);
+                line(ui[UiLabel.Author] + " · Iago (bIGboSs) Schlup", body, Muted, 3);
+                line("Codex · ChatGPT",head,Alien.Green,14);
+                line(ui[UiLabel.CodexHelp],body,Bright,2);
+                line("Claude Code",head,Alien.Orange,12);
+                line(ui[UiLabel.ClaudeHelp],body,Bright,2);
+                var close = new Button { Text = ui[UiLabel.Close], AutoSize = true, FlatStyle = FlatStyle.Flat,
+                    Anchor = AnchorStyles.Right, Margin = new Padding(0,14,0,0), DialogResult = DialogResult.OK };
+                layout.Controls.Add(close);
+                dialog.AcceptButton = dialog.CancelButton = close;
+                dialog.ShowDialog(this);
+            }
+        }
         void ApplyLanguage()
         {
             Text = ui[UiLabel.Title];
@@ -229,7 +273,8 @@ namespace Duo
             Controls.Add(button);
             return button;
         }
-        void RememberPosition() { prefs.X = Left; prefs.Y = Top; }
+        // Store the original compact sprite anchor so older saved positions still line up.
+        void RememberPosition() { prefs.X = Left + (prefs.Hud ? 0 : HandMargin); prefs.Y = Top; }
         void EndPlay(bool goHome)
         {
             bool playing = playStep > 0;
@@ -307,7 +352,7 @@ namespace Duo
         }
         void LayoutPet()
         {
-            ClientSize = prefs.Hud ? new Size(296, 232) : new Size(108, 88);
+            ClientSize = prefs.Hud ? new Size(296, 232) : new Size(108 + 2 * HandMargin, 88);
             optionsButton.Visible = collapseButton.Visible = prefs.Hud;
         }
         void AnimationSpeed()
@@ -376,6 +421,23 @@ namespace Duo
         }
         string QuotaHint(Reading r) { return ui[UiLabel.Hours] + " " + Quota(r.Short) + "  " + ui[UiLabel.Days] + " " + Quota(r.Week); }
         string Quota(Window w) { return w == null ? "—" : w.Used.ToString("0.#",ui.Culture) + "%"; }
+        internal static Window HandQuota(Reading reading, DateTime now)
+        {
+            return Window.Fresh(reading.Short, reading.Captured, now) ?? Window.Fresh(reading.Week, reading.Captured, now);
+        }
+        void DrawHandQuota(Graphics g, Reading reading, DateTime now, int anchor, int top, bool left)
+        {
+            var quota = HandQuota(reading, now);
+            if (quota == null) return;
+            string text = Quota(quota);
+            const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine |
+                TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.PreserveGraphicsClipping;
+            Size size = TextRenderer.MeasureText(g, text, handFont, Size.Empty, flags);
+            int width = size.Width + 6;
+            var bounds = new Rectangle(left ? anchor - width : anchor, top, width, size.Height + 2);
+            using (var background = new SolidBrush(Panel)) g.FillRectangle(background, bounds);
+            TextRenderer.DrawText(g, text, handFont, bounds, left ? Alien.Orange : Alien.Green, flags);
+        }
         string Summary(Reading r, bool claude)
         {
             if (!ready) return ui[UiLabel.Loading];
@@ -407,7 +469,7 @@ namespace Duo
             int spriteX = (Width - 96)/2;
             if (running)
             {
-                int dust = playHome.X >= portalExit.X ? 5 : Width - 21;
+                int dust = playHome.X >= portalExit.X ? spriteX - 1 : spriteX + 81;
                 int lift = playStep % 4 * 2;
                 g.FillRectangle(Brushes.DarkSlateGray, dust, 75 - lift, 12, 3);
                 g.FillRectangle(Brushes.Aquamarine, dust + 4, 79 - lift, 5, 2);
@@ -415,6 +477,9 @@ namespace Duo
             var spriteState = g.Save();
             if (depth > 0) g.SetClip(new Rectangle(0,0,Width,81), System.Drawing.Drawing2D.CombineMode.Intersect);
             Alien.Draw(g, spriteX, depth + hop, 3, prefs.Animate ? frame : 0, c, x, now, pause.Checked);
+            int handY = 64 + depth + hop;
+            DrawHandQuota(g, c, now, spriteX + 15, handY, true);
+            DrawHandQuota(g, x, now, spriteX + 81, handY, false);
             g.Restore(spriteState);
             if (depth > 0)
             {
@@ -438,7 +503,7 @@ namespace Duo
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             closed = true; polling.Dispose(); animation.Dispose(); tray.Visible = false; tray.Dispose();
-            menu.Dispose(); help.Dispose(); alienIcon.Dispose(); head.Dispose(); body.Dispose(); small.Dispose(); digits.Dispose();
+            menu.Dispose(); help.Dispose(); alienIcon.Dispose(); head.Dispose(); body.Dispose(); small.Dispose(); digits.Dispose(); handFont.Dispose();
             base.OnFormClosed(e);
         }
     }
