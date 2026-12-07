@@ -31,7 +31,9 @@ O monitor distingue limites calculados, captura da statusline e consulta OAuth e
 
 ## Limites operacionais
 
-O coletor guarda os horários de atividade por arquivo de sessão. Assim, uma sessão pode terminar enquanto outra continua processando. O painel prioriza a recepção recente, seguida do processamento e do repouso. As brincadeiras automáticas cedem lugar à atividade. Uma brincadeira iniciada manualmente pode terminar. Tokens e cotas continuam com suas próprias regras de validade.
+O DUO correlaciona pedidos de decisão e resultados pelo identificador em cada arquivo de sessão. Uma espera explícita tem prioridade sobre a recepção e o processamento. Cada mão reutiliza a cota escolhida para montar a dica de renovação e a área sensível ao ponteiro. O modo apresentação verifica a ordem das janelas visíveis sobre o monitor do mascote, exclui a área de trabalho e as janelas do próprio DUO e distingue recolhimento automático de recolhimento manual.
+
+O coletor guarda os horários de atividade por arquivo de sessão. Assim, uma sessão pode terminar enquanto outra continua processando. O painel prioriza a decisão pendente, seguida da recepção, do processamento e do repouso. As brincadeiras automáticas cedem lugar à atividade. Uma brincadeira iniciada manualmente pode terminar. Tokens e cotas continuam com suas próprias regras de validade.
 
 Na interface compacta, cada mão usa a primeira cota válida de seu provedor, na ordem de 5 horas e 7 dias. A lente direita muda de intensidade com a atividade do Codex. No passeio, a saída do portal fica dentro da área útil do monitor atual e o movimento de retorno termina na posição inicial. O comando manual inicia o passeio no clique. O menu compartilhado também controla o idioma e abre **Sobre** com o crédito do autor e a origem dos dados.
 
