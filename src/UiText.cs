@@ -50,6 +50,8 @@ namespace Duo
         IdleState,
         WorkingState,
         ReceivingState,
+        WaitingState,
+        Presentation,
         QuotaUsed
     }
 
@@ -103,6 +105,8 @@ namespace Duo
             { UiLabel.IdleState, new[] { "Em repouso", "Idle", "空闲", "В покое" } },
             { UiLabel.WorkingState, new[] { "Processando", "Processing", "处理中", "Обработка" } },
             { UiLabel.ReceivingState, new[] { "Recebendo", "Receiving", "接收中", "Приём" } },
+            { UiLabel.WaitingState, new[] { "Aguardando você", "Waiting for you", "等待您回应", "Ждёт ответа" } },
+            { UiLabel.Presentation, new[] { "Modo apresentação por monitor", "Presentation mode per monitor", "按显示器启用演示模式", "Режим презентации по мониторам" } },
             { UiLabel.QuotaUsed, new[] { "Cota usada", "Quota used", "已用配额", "Расход квоты" } },
         };
 

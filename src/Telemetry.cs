@@ -52,18 +52,19 @@ namespace Duo
         }
     }
 
-    internal enum PetActivity { Idle, Working, Receiving }
+    internal enum PetActivity { Idle, Working, Receiving, Waiting }
 
     internal sealed class Reading
     {
         internal long? Tokens;
-        internal DateTime Activity, Captured, PromptAt, BusyUntil;
+        internal DateTime Activity, Captured, PromptAt, BusyUntil, WaitingUntil;
         internal Window Short, Week;
         internal bool Partial, Missing, Fault;
         internal bool RecentUsage(DateTime now) { return Activity != DateTime.MinValue && now >= Activity && now - Activity < TimeSpan.FromSeconds(90); }
         internal bool Working(DateTime now) { return now < BusyUntil; }
         internal PetActivity State(DateTime now)
         {
+            if (now < WaitingUntil) return PetActivity.Waiting;
             if (PromptAt != DateTime.MinValue && now >= PromptAt && now - PromptAt < TimeSpan.FromSeconds(4))
                 return PetActivity.Receiving;
             return Working(now) ? PetActivity.Working : PetActivity.Idle;
@@ -86,6 +87,7 @@ namespace Duo
         internal Window Short, Week;
         internal DateTime SignalAt, PromptAt, BusyUntil;
         internal string TurnId;
+        internal readonly Dictionary<string, DateTime> Requests = new Dictionary<string, DateTime>();
         internal readonly MemoryStream Line = new MemoryStream();
         internal readonly Dictionary<string, Entry> Entries = new Dictionary<string, Entry>();
     }
@@ -249,6 +251,10 @@ namespace Duo
             {
                 if (cursor.PromptAt > result.PromptAt) result.PromptAt = cursor.PromptAt;
                 if (cursor.BusyUntil > result.BusyUntil) result.BusyUntil = cursor.BusyUntil;
+                foreach (string id in cursor.Requests.Where(p => p.Value <= now).Select(p => p.Key).ToArray())
+                    cursor.Requests.Remove(id);
+                foreach (var until in cursor.Requests.Values)
+                    if (until > result.WaitingUntil) result.WaitingUntil = until;
             }
             return result;
         }
@@ -285,7 +291,9 @@ namespace Duo
             var bytes = c.Line.GetBuffer();
             int size = (int)c.Line.Length;
             if (!(claude ? HasField(bytes,size,ClaudeMarker) || HasField(bytes,size,UserMarker) ||
-                HasField(bytes,size,AssistantMarker) || HasField(bytes,size,DurationMarker) : HasField(bytes,size,EventMarker))) return;
+                HasField(bytes,size,AssistantMarker) || HasField(bytes,size,DurationMarker) : HasField(bytes,size,EventMarker) ||
+                (c.Requests.Count != 0 && HasField(bytes,size,CallOutputMarker)) ||
+                HasField(bytes,size,QuestionMarker) || HasField(bytes,size,QualifiedQuestionMarker))) return;
             string line = Encoding.UTF8.GetString(bytes, 0, size);
             object record;
             try { record = json.DeserializeObject(line.TrimStart('\uFEFF')); }
@@ -348,10 +356,24 @@ namespace Duo
                     prompt = !tool && (content is string || (blocks != null && blocks.Any(b => {
                         string k = Fields.Get(b,"type") as string; return k == "text" || k == "image" || k == "document";
                     })));
-                    progress = tool && when <= c.BusyUntil;
+                    bool answered = false;
+                    if (tool && blocks != null)
+                        foreach (var b in blocks)
+                            if (Fields.Get(b,"type") as string == "tool_result")
+                                answered |= Resolve(c,Fields.Get(b,"tool_use_id"));
+                    progress = answered || (tool && when <= c.BusyUntil);
                 }
                 else if (type == "assistant")
                 {
+                    var blocks = Fields.Get(msg,"content") as object[];
+                    if (blocks != null && !Object.Equals(Fields.Get(record,"isMeta"),true) &&
+                        !Object.Equals(Fields.Get(record,"isSidechain"),true))
+                        foreach (var b in blocks)
+                        {
+                            string name = Fields.Get(b,"name") as string;
+                            if (Fields.Get(b,"type") as string == "tool_use" && (name == "AskUserQuestion" || name == "ExitPlanMode"))
+                                AwaitDecision(c,Fields.Get(b,"id"),when);
+                        }
                     string stop = Fields.Get(msg,"stop_reason") as string;
                     finished = Object.Equals(Fields.Get(record,"isApiErrorMessage"),true) ||
                         (stop != null && stop != "tool_use" && stop != "pause_turn");
@@ -361,23 +383,57 @@ namespace Duo
             }
             else
             {
-                if (type != "event_msg") return;
                 object payload = Fields.Get(record,"payload");
                 string kind = Fields.Get(payload,"type") as string, id = Fields.Get(payload,"turn_id") as string;
+                object call = Fields.Get(payload,"call_id");
+                if (type == "response_item")
+                {
+                    string name = Fields.Get(payload,"name") as string;
+                    if (kind == "function_call" && (name == "request_user_input" || name == "functions.request_user_input"))
+                        AwaitDecision(c,call,when);
+                    else if (kind != "function_call_output" || !Resolve(c,call)) return;
+                    c.SignalAt = when; c.BusyUntil = when.AddMinutes(10);
+                    return;
+                }
+                if (type != "event_msg") return;
                 prompt = kind == "user_message" || kind == "task_started" || kind == "turn_started";
                 finished = kind == "task_complete" || kind == "turn_complete" || kind == "turn_aborted";
+                if (id != null && c.TurnId != null && id != c.TurnId && !prompt) return;
+                if ((kind == "task_started" || kind == "turn_started") && (id == null || id != c.TurnId))
+                    c.Requests.Clear();
+                if (kind == "exec_approval_request" || kind == "apply_patch_approval_request" ||
+                    kind == "request_permissions" || kind == "request_user_input")
+                {
+                    AwaitDecision(c,call,when);
+                    c.SignalAt = when; c.BusyUntil = when.AddMinutes(10);
+                    return;
+                }
                 if (prompt && (id != null || kind != "user_message")) c.TurnId = id;
-                if (finished && id != null && c.TurnId != null && id != c.TurnId) return;
                 progress = (kind == "token_count" || kind == "agent_message") && when <= c.BusyUntil;
+                if (kind == "exec_command_begin" || kind == "exec_command_end" ||
+                    kind == "patch_apply_begin" || kind == "patch_apply_end")
+                    progress = Resolve(c,call);
             }
             if (!(prompt || finished || progress)) return;
+            if (finished || (claude && prompt)) c.Requests.Clear();
             c.SignalAt = when;
             if (prompt) c.PromptAt = when;
             c.BusyUntil = finished ? DateTime.MinValue : when.AddMinutes(10);
         }
+        static void AwaitDecision(Cursor cursor, object rawId, DateTime when)
+        {
+            string id = rawId as string;
+            if (!String.IsNullOrEmpty(id) && id.Length <= 256) cursor.Requests[id] = when.AddMinutes(10);
+        }
+        static bool Resolve(Cursor cursor, object rawId)
+        {
+            return rawId is string && cursor.Requests.Remove((string)rawId);
+        }
         static readonly byte[] ClaudeMarker = Encoding.ASCII.GetBytes("\"usage\""),
             UserMarker = Encoding.ASCII.GetBytes("\"user\""), AssistantMarker = Encoding.ASCII.GetBytes("\"assistant\""),
-            DurationMarker = Encoding.ASCII.GetBytes("\"turn_duration\""), EventMarker = Encoding.ASCII.GetBytes("\"event_msg\"");
+            DurationMarker = Encoding.ASCII.GetBytes("\"turn_duration\""), EventMarker = Encoding.ASCII.GetBytes("\"event_msg\""),
+            CallOutputMarker = Encoding.ASCII.GetBytes("\"function_call_output\""), QuestionMarker = Encoding.ASCII.GetBytes("\"request_user_input\""),
+            QualifiedQuestionMarker = Encoding.ASCII.GetBytes("\"functions.request_user_input\"");
         static bool HasField(byte[] bytes, int size, byte[] marker)
         {
             int start = 0;

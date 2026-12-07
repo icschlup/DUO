@@ -16,11 +16,12 @@ namespace Duo
         public bool Animate { get; set; }
         public bool Playful { get; set; }
         public bool Pin { get; set; }
+        public bool PresentationMode { get; set; }
         public string Language { get; set; }
         public string Mascot { get; set; }
         public int X { get; set; }
         public int Y { get; set; }
-        public Preferences() { Language = "pt-BR"; Mascot = "duo"; Playful = true; Animate = true; Pin = true; X = Int32.MinValue; Y = Int32.MinValue; }
+        public Preferences() { Language = "pt-BR"; Mascot = "duo"; PresentationMode = true; Playful = true; Animate = true; Pin = true; X = Int32.MinValue; Y = Int32.MinValue; }
         internal static string FileName { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DuoAlien", "preferences.json"); } }
         internal static Preferences Load(string path = null)
         {
@@ -79,6 +80,8 @@ namespace Duo
         UiText ui;
         readonly System.Windows.Forms.Timer polling = new System.Windows.Forms.Timer();
         readonly System.Windows.Forms.Timer animation = new System.Windows.Forms.Timer();
+        readonly System.Windows.Forms.Timer presentation = new System.Windows.Forms.Timer { Interval = 1000 };
+        bool hiddenForPresentation, restoring;
         readonly Font head = new Font("Segoe UI", 10, FontStyle.Bold);
         readonly Font body = new Font("Segoe UI", 9);
         readonly Font small = new Font("Segoe UI", 8);
@@ -100,6 +103,8 @@ namespace Duo
         DateTime nextPlay = DateTime.UtcNow.AddSeconds(45);
         int frame, idleSeconds = 2;
         int hoverRow = -1;
+        Rectangle leftHandHit, rightHandHit;
+        Point? pointer;
         internal Desktop(Preferences preferences, Feed claude, Feed codex, string settingsPath = null)
         {
             prefs = preferences; cf = claude; xf = codex; preferencesFile = settingsPath;
@@ -113,7 +118,7 @@ namespace Duo
             tray.Visible = true;
             tray.DoubleClick += delegate { Reveal(); };
             AddCommand(UiLabel.Show, delegate { Reveal(); });
-            AddCommand(UiLabel.Hide, delegate { Hide(); });
+            AddCommand(UiLabel.Hide, delegate { HideByUser(); });
             menu.Items.Add(new ToolStripSeparator());
             optionsButton = PanelButton(170, 77, delegate { menu.Show(optionsButton, 0, optionsButton.Height); });
             collapseButton = PanelButton(250, 34, delegate { panelToggle.Checked = false; });
@@ -141,6 +146,9 @@ namespace Duo
                 else tray.ShowBalloonTip(3000, "DUO", ui[UiLabel.PlayHint], ToolTipIcon.Info);
             });
             Toggle(UiLabel.Pin, prefs.Pin, delegate(bool on) { prefs.Pin = on; TopMost = on; });
+            Toggle(UiLabel.Presentation, prefs.PresentationMode, delegate(bool on) {
+                prefs.PresentationMode = on; presentation.Enabled = on; CheckPresentation();
+            });
             pause.CheckOnClick = true; pause.CheckedChanged += delegate
             {
                 EndPlay(true);
@@ -184,13 +192,15 @@ namespace Duo
                 frame = (frame + 1) % 276; AdvancePlay(now);
                 Invalidate(new Rectangle(0, 0, Width, prefs.Hud ? 88 : Height));
             };
-            Shown += delegate { LayoutPet(); Clamp(); Schedule(1); AnimationSpeed(); };
+            presentation.Tick += delegate { CheckPresentation(); };
+            Shown += delegate { LayoutPet(); Clamp(); Schedule(1); AnimationSpeed(); presentation.Enabled = prefs.PresentationMode; };
             VisibleChanged += delegate { EndPlay(true); AnimationSpeed(); };
             menu.Opening += delegate { EndPlay(false); };
             MouseEnter += delegate {
                 if (!manualPlay && (playStep == 0 || System.Windows.Forms.Cursor.Position != playPointer)) EndPlay(false);
                 SetHint();
             };
+            MouseLeave += delegate { pointer = null; hoverRow = -1; SetHint(); };
             MouseDown += delegate(object sender, MouseEventArgs e) {
                 if (e.Button != MouseButtons.Left) return;
                 pressScreen = PointToScreen(e.Location); EndPlay(false);
@@ -207,7 +217,9 @@ namespace Duo
                     return;
                 }
                 int row = !prefs.Hud || e.Y < 134 ? 0 : e.Y < 180 ? 1 : 2;
-                if (row != hoverRow) { hoverRow = row; SetHint(); }
+                pointer = e.Location;
+                int hit = leftHandHit.Contains(e.Location) ? -2 : rightHandHit.Contains(e.Location) ? -3 : row;
+                if (hit != hoverRow) { hoverRow = hit; SetHint(); }
             };
             MouseUp += delegate(object sender, MouseEventArgs e) {
                 if (e.Button != MouseButtons.Left || !pressed) return;
@@ -218,7 +230,7 @@ namespace Duo
             };
             MouseCaptureChanged += delegate { if (!Capture) pressed = dragging = false; };
             KeyDown += delegate(object sender, KeyEventArgs e) {
-                if (e.KeyCode == Keys.Escape) { if (prefs.Hud) panelToggle.Checked = false; else Hide(); }
+                if (e.KeyCode == Keys.Escape) { if (prefs.Hud) panelToggle.Checked = false; else HideByUser(); }
                 if (e.KeyCode == Keys.Enter && ActiveControl == null) panelToggle.Checked = !prefs.Hud;
                 if (e.KeyCode == Keys.Apps || e.KeyCode == Keys.F10) menu.Show(this, new Point(Width/2, 40));
             };
@@ -412,7 +424,26 @@ namespace Duo
             menu.Items.Add(item);
             return item;
         }
-        internal void Reveal() { if (closed) return; Show(); Clamp(); Activate(); }
+        void HideByUser() { hiddenForPresentation = false; Hide(); }
+        protected override bool ShowWithoutActivation { get { return restoring; } }
+        internal void CheckPresentation()
+        {
+            if (closed || (!Visible && !hiddenForPresentation) || pressed || menu.Visible || !Enabled) return;
+            bool full = prefs.PresentationMode && Presentation.IsFullScreen(Screen.FromRectangle(Bounds).Bounds,Handle);
+            if (full && Visible) { hiddenForPresentation = true; Hide(); }
+            else if (!full && hiddenForPresentation)
+            {
+                hiddenForPresentation = false; restoring = true;
+                try { Show(); Clamp(); } finally { restoring = false; }
+            }
+        }
+        internal void Reveal()
+        {
+            if (closed) return;
+            if (prefs.PresentationMode && Presentation.IsFullScreen(Screen.FromRectangle(Bounds).Bounds,Handle))
+            { hiddenForPresentation = true; Hide(); return; }
+            hiddenForPresentation = false; Show(); Clamp(); Activate();
+        }
         void Clamp()
         {
             var r = Screen.FromControl(this).WorkingArea;
@@ -474,7 +505,16 @@ namespace Duo
             var now = DateTime.UtcNow;
             string message = "Claude · " + ActivityLabel(c.State(now)) + " · " + Summary(c, true) + "  |  " + QuotaHint(c) +
                 "\nCodex · " + ActivityLabel(x.State(now)) + " · " + Summary(x, false) + "  |  " + QuotaHint(x) + "\n" + ui[UiLabel.Gesture];
-            if (prefs.Hud && hoverRow > 0)
+            bool left = pointer.HasValue && leftHandHit.Contains(pointer.Value);
+            bool right = pointer.HasValue && rightHandHit.Contains(pointer.Value);
+            if (left || right)
+            {
+                var r = left ? c : x;
+                var quota = HandQuota(r,now);
+                if (quota != null) message = (left ? "Claude" : "Codex") + " · " + Quota(quota) + "\n" +
+                    ResetHint(quota == r.Short ? UiLabel.Hours : UiLabel.Days,quota);
+            }
+            else if (prefs.Hud && hoverRow > 0)
             {
                 var r = hoverRow == 1 ? c : x;
                 message = ui[hoverRow == 1 ? UiLabel.Projects : UiLabel.Sessions] +
@@ -486,7 +526,7 @@ namespace Duo
         string ActivityLabel(PetActivity state)
         {
             if (pause.Checked) return ui[UiLabel.Paused];
-            return ui[state == PetActivity.Receiving ? UiLabel.ReceivingState :
+            return ui[state == PetActivity.Waiting ? UiLabel.WaitingState : state == PetActivity.Receiving ? UiLabel.ReceivingState :
                 state == PetActivity.Working ? UiLabel.WorkingState : UiLabel.IdleState];
         }
         static Reading PollSafely(Feed feed, DateTime now)
@@ -505,10 +545,10 @@ namespace Duo
         {
             return Window.Fresh(reading.Short, reading.Captured, now) ?? Window.Fresh(reading.Week, reading.Captured, now);
         }
-        void DrawHandQuota(Graphics g, Reading reading, DateTime now, int anchor, int top, bool left)
+        Rectangle DrawHandQuota(Graphics g, Reading reading, DateTime now, int anchor, int top, bool left)
         {
             var quota = HandQuota(reading, now);
-            if (quota == null) return;
+            if (quota == null) return Rectangle.Empty;
             string text = Quota(quota);
             const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine |
                 TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.PreserveGraphicsClipping;
@@ -517,6 +557,8 @@ namespace Duo
             var bounds = new Rectangle(left ? anchor - width : anchor, top, width, size.Height + 2);
             using (var background = new SolidBrush(Panel)) g.FillRectangle(background, bounds);
             TextRenderer.DrawText(g, text, handFont, bounds, left ? Alien.Orange : Alien.Green, flags);
+            // Include the painted hand just inside the percentage.
+            return Rectangle.FromLTRB(bounds.Left-(left ? 0 : 12),bounds.Top,bounds.Right+(left ? 12 : 0),bounds.Bottom);
         }
         string Summary(Reading r, bool claude)
         {
@@ -550,6 +592,7 @@ namespace Duo
             bool vanished = playStep == ExitFrame || (!cat && playStep >= (camera ? 11 : 14) && departing);
             int depth = cat && departing ? Math.Max(0,playStep - 6)*12 : 0;
             int spriteY = clawOffset + depth;
+            leftHandHit = rightHandHit = Rectangle.Empty;
             if (!vanished)
             {
                 if (cat && playStep > ExitFrame) Alien.DrawClaws(g,spriteX,clawOffset);
@@ -562,8 +605,8 @@ namespace Duo
                 if (playStep == 0 && prefs.Animate && !pause.Checked)
                     Alien.DrawReaction(g,spriteX,0,3,frame,prefs.Mascot,c,x,now);
                 if (camera && departing) Alien.DrawFlare(g,spriteX,playStep);
-                DrawHandQuota(g,c,now,spriteX+15,64+spriteY,true);
-                DrawHandQuota(g,x,now,spriteX+81,64+spriteY,false);
+                leftHandHit = DrawHandQuota(g,c,now,spriteX+15,64+spriteY,true);
+                rightHandHit = DrawHandQuota(g,x,now,spriteX+81,64+spriteY,false);
                 g.Restore(state);
             }
             if (depth > 0)
@@ -589,6 +632,7 @@ namespace Duo
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             closed = true; polling.Dispose(); animation.Dispose(); tray.Visible = false; tray.Dispose();
+            presentation.Dispose();
             if (claudeWatch != null) claudeWatch.Dispose();
             if (codexWatch != null) codexWatch.Dispose();
             menu.Dispose(); help.Dispose(); petIcon.Dispose(); head.Dispose(); body.Dispose(); small.Dispose(); digits.Dispose(); handFont.Dispose();

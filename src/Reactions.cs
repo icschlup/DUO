@@ -19,7 +19,9 @@ namespace Duo
             var state = g.Save();
             g.TranslateTransform(x,y + bob*scale);
             g.ScaleTransform(scale,scale);
-            if (mascot == "hal")
+            if (left == PetActivity.Waiting || right == PetActivity.Waiting)
+                WaitingReaction(g,frame,mascot,left == PetActivity.Waiting ? LeftLight : RightLight);
+            else if (mascot == "hal")
                 CameraReaction(g,frame,incoming,working,light,claude.Alert || codex.Alert);
             else if (mascot == "byte")
                 CatReaction(g,frame,incoming,working,light,fromLeft);
@@ -36,6 +38,44 @@ namespace Duo
             g.FillRectangle(Visor,x+2,y+2,3,1);
             g.FillRectangle(Visor,x+5,y+1,1,1);
         }
+        static void WaitingReaction(Graphics g,int frame,string mascot,Brush signal)
+        {
+            int lift = frame % 12 < 6 ? 0 : 1;
+            if (mascot == "hal")
+            {
+                g.FillRectangle(Brushes.DarkGoldenrod,13,6,6,5);
+                g.FillRectangle(LensCore,14,7,4,3);
+                g.FillRectangle(Brushes.LightYellow,15+lift,8,1,1);
+            }
+            else
+            {
+                int y = 12 - lift;
+                Brush arm = mascot == "byte" ? Brushes.Thistle : LeftLight;
+                g.FillRectangle(Ink,0,y,6,10);
+                g.FillRectangle(arm,1,y+1,4,7);
+                g.FillRectangle(arm,4,y+8,4,3);
+                g.FillRectangle(mascot == "byte" ? Brushes.LightCoral : Brushes.Ivory,2,y+3,2,2);
+            }
+            // A speech bubble gives the waiting pose a distinct silhouette, even with a quota alert.
+            g.FillRectangle(Ink,24,1+lift,8,7);
+            g.FillRectangle(signal,25,2+lift,6,5);
+            g.FillRectangle(Ink,26,7+lift,2,2);
+            g.FillRectangle(Visor,27,3+lift,2,1);
+            g.FillRectangle(Visor,28,4+lift,1,1);
+            g.FillRectangle(Visor,27,6+lift,1,1);
+        }
+        static void Keyboard(Graphics g,int frame,Brush caseColor,Brush light,Brush leftHand,Brush rightHand)
+        {
+            g.FillRectangle(Ink,3,19,26,8);
+            g.FillRectangle(caseColor,4,20,24,6);
+            int pressed = frame % 8;
+            for (int row=0; row<2; row++)
+                for (int col=0; col<7; col++)
+                    g.FillRectangle((col+3*row)%8 == pressed ? light : Brushes.Gainsboro,5+col*3+row,21+row*2,2,1);
+            g.FillRectangle(Brushes.LightSlateGray,11,25,9,1);
+            g.FillRectangle(leftHand,6+frame%3,17+frame%2,4,3);
+            g.FillRectangle(rightHand,20-frame%3,18-frame%2,4,3);
+        }
         static void RobotReaction(Graphics g,int frame,bool incoming,bool working,Brush light,bool fromLeft)
         {
             if (incoming)
@@ -46,13 +86,7 @@ namespace Duo
             }
             else if (working)
             {
-                // A terminal unfolds in front of the robot; the caret and its hands alternate.
-                g.FillRectangle(Ink,6,19,20,7);
-                g.FillRectangle(Visor,7,20,18,5);
-                g.FillRectangle(light,9,21,2,1); g.FillRectangle(light,10,22,2,1);
-                g.FillRectangle(Brushes.Ivory,13,22,2+frame%7,1);
-                g.FillRectangle(LeftLight,5,23+frame%2,3,2);
-                g.FillRectangle(RightLight,24,24-frame%2,3,2);
+                Keyboard(g,frame,Visor,light,LeftLight,RightLight);
             }
             else
             {
@@ -74,13 +108,23 @@ namespace Duo
             }
             else if (working)
             {
-                // The speaker grille becomes a moving spectrum.
-                g.FillRectangle(Visor,9,16,14,6);
-                for (int i=0;i<6;i++)
-                {
-                    int height = 1+Math.Abs(4-(frame+2*i)%9);
-                    g.FillRectangle(i%2 == 0 ? LensRed : LensCore,10+2*i,21-height,1,height);
-                }
+                // Three layers of nodes on a projected panel; a signal travels along one path.
+                g.FillRectangle(Ink,3,14,26,12);
+                g.FillRectangle(Visor,4,15,24,10);
+                int phase = frame%12;
+                int input = phase < 6 ? 17 : 22, hidden = 16+3*((frame/4)%3), output = phase < 6 ? 22 : 17;
+                foreach (int y in NetworkEnds)
+                    foreach (int mid in NetworkMiddle)
+                    {
+                        g.DrawLine(Pens.SlateGray,6,y,15,mid);
+                        g.DrawLine(Pens.SlateGray,15,mid,25,y);
+                    }
+                foreach (int y in NetworkEnds) { g.FillRectangle(LensRed,5,y-1,3,3); g.FillRectangle(LensRed,24,y-1,3,3); }
+                foreach (int y in NetworkMiddle) g.FillRectangle(LensCore,14,y-1,3,2);
+                int n = phase%6;
+                int px = phase < 6 ? 6+9*n/5 : 15+10*n/5;
+                int py = phase < 6 ? input+(hidden-input)*n/5 : hidden+(output-hidden)*n/5;
+                g.FillRectangle(Brushes.LightYellow,px-1,py-1,2,2);
             }
             else if (!alert)
             {
@@ -89,6 +133,7 @@ namespace Duo
                 g.FillRectangle(LensCore,14+glint,8,1,1);
             }
         }
+        static readonly int[] NetworkEnds = { 17,22 }, NetworkMiddle = { 16,19,22 };
         static void CatReaction(Graphics g,int frame,bool incoming,bool working,Brush light,bool fromLeft)
         {
             if (incoming)
@@ -102,12 +147,7 @@ namespace Duo
             }
             else if (working)
             {
-                g.FillRectangle(Ink,5,21,21,5);
-                g.FillRectangle(Brushes.SlateBlue,6,22,19,3);
-                for (int i=0;i<5;i++)
-                    g.FillRectangle(i == frame%5 ? light : Brushes.Thistle,7+i*3,23,2,1);
-                g.FillRectangle(Brushes.GhostWhite,9,19+frame%2,3,3);
-                g.FillRectangle(Brushes.GhostWhite,19,20-frame%2,3,3);
+                Keyboard(g,frame,Brushes.SlateBlue,light,Brushes.GhostWhite,Brushes.GhostWhite);
             }
             else
             {
