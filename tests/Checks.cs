@@ -198,6 +198,29 @@ namespace Duo
             var quick = claude.Poll(now.AddSeconds(11));
             Check(quick.State(now.AddSeconds(11)) == PetActivity.Receiving && !quick.Working(now.AddSeconds(14)),
                 "prompt rápido tem reação breve e encerra");
+            write(15,"\"type\":\"assistant\",\"message\":{\"stop_reason\":\"tool_use\",\"content\":[{\"type\":\"tool_use\",\"id\":\"q\",\"name\":\"AskUserQuestion\"},{\"type\":\"tool_use\",\"id\":\"plan\",\"name\":\"ExitPlanMode\"}]}");
+            Check(claude.Poll(now.AddSeconds(15)).State(now.AddSeconds(15)) == PetActivity.Waiting,"pergunta e plano explícitos do Claude");
+            Action<int,string> answer = (sec,id) => write(sec,"\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"" + id + "\"}]}");
+            answer(16,"q");
+            answer(17,"unrelated");
+            Check(claude.Poll(now.AddSeconds(17)).State(now.AddSeconds(17)) == PetActivity.Waiting,"espera o resultado correspondente de cada pedido");
+            answer(18,"plan");
+            Check(claude.Poll(now.AddSeconds(18)).State(now.AddSeconds(18)) == PetActivity.Working,"resposta retoma processamento");
+            codexEvent(first,18,"\"type\":\"exec_approval_request\",\"call_id\":\"cmd\"");
+            var pending = codex.Poll(now.AddSeconds(18));
+            Check(pending.State(now.AddSeconds(18)) == PetActivity.Waiting && pending.State(now.AddMinutes(11)) == PetActivity.Idle,
+                "aprovação explícita tem prioridade e expira");
+            codexEvent(first,19,"\"type\":\"exec_command_begin\",\"call_id\":\"cmd\"");
+            Check(codex.Poll(now.AddSeconds(22)).State(now.AddSeconds(22)) == PetActivity.Working,"execução autorizada encerra a espera");
+            codexEvent(first,23,"\"type\":\"apply_patch_approval_request\",\"call_id\":\"edit\"");
+            codexEvent(first,24,"\"type\":\"turn_aborted\"");
+            Check(codex.Poll(now.AddSeconds(24)).State(now.AddSeconds(24)) == PetActivity.Idle,"turno cancelado limpa aprovação");
+            Action<int,string> response = (sec,payload) => File.AppendAllText(first,"{\"timestamp\":\"" + now.AddSeconds(sec).ToString("o") +
+                "\",\"type\":\"response_item\",\"payload\":{" + payload + "}}\n",Utf8);
+            response(25,"\"type\":\"function_call\",\"name\":\"request_user_input\",\"call_id\":\"question\"");
+            Check(codex.Poll(now.AddSeconds(25)).State(now.AddSeconds(25)) == PetActivity.Waiting,"pergunta Codex no histórico");
+            response(26,"\"type\":\"function_call_output\",\"call_id\":\"question\"");
+            Check(codex.Poll(now.AddSeconds(26)).State(now.AddSeconds(26)) == PetActivity.Working,"resposta à pergunta Codex");
         }
         static void Live()
         {
@@ -260,6 +283,12 @@ namespace Duo
                 append("task_started");
                 Check(WaitForState(pet,"Codex · Recebendo",3700),"arquivo novo acorda o mascote ocioso");
                 Check(WaitForState(pet,"Codex · Processando",6500),"recepção muda para processamento");
+                Action<string> decision = kind => File.AppendAllText(path,"{\"type\":\"event_msg\",\"timestamp\":\"" +
+                    DateTime.UtcNow.ToString("o") + "\",\"payload\":{\"type\":\"" + kind + "\",\"call_id\":\"approval\"}}\n",Utf8);
+                decision("exec_approval_request");
+                Check(WaitForState(pet,"Codex · Aguardando você",3500),"pedido de aprovação chega à janela");
+                decision("exec_command_begin");
+                Check(WaitForState(pet,"Codex · Processando",3500),"decisão devolve a janela ao processamento");
                 append("task_complete");
                 Check(WaitForState(pet,"Codex · Em repouso",3500),"fim de turno volta ao repouso");
                 pet.Close();
@@ -270,8 +299,8 @@ namespace Duo
             var now = DateTime.UtcNow;
             var names = new[] { "duo", "hal", "byte" };
             var phases = new[] { new Reading(), new Reading { PromptAt = now, BusyUntil = now.AddMinutes(1) },
-                new Reading { BusyUntil = now.AddMinutes(1) } };
-            using (var sheet = new Bitmap(124*8,90*9))
+                new Reading { BusyUntil = now.AddMinutes(1) }, new Reading { WaitingUntil = now.AddMinutes(1) } };
+            using (var sheet = new Bitmap(124*8,90*names.Length*phases.Length))
             using (var atlas = Graphics.FromImage(sheet))
             {
               for (int row = 0; row < names.Length; row++)
@@ -293,15 +322,71 @@ namespace Duo
                         string signature = Convert.ToBase64String(stream.ToArray());
                         frames.Add(signature);
                         if (frame == 2) poses.Add(signature);
-                        atlas.DrawImageUnscaled(image,frame*124,(row*3+col)*90);
+                        atlas.DrawImageUnscaled(image,frame*124,(row*phases.Length+col)*90);
                     }
                     Check(frames.Count > 1,"animação em cada estado: " + names[row]);
                 }
-                Check(poses.Count == 3,"três poses distintas: " + names[row]);
+                Check(poses.Count == phases.Length,"quatro poses distintas: " + names[row]);
               }
               sheet.Save(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(target)),
                   Path.GetFileNameWithoutExtension(target)+"-activity.png"),ImageFormat.Png);
             }
+        }
+        static void CheckHandsAndScreens(Desktop f,string settings)
+        {
+            var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var tooltip = (ToolTip)typeof(Desktop).GetField("help",flags).GetValue(f);
+            var move = typeof(Control).GetMethod("OnMouseMove",flags);
+            var xField = typeof(Desktop).GetField("x",flags);
+            var originalX = (Reading)xField.GetValue(f);
+            var now = DateTime.UtcNow;
+            var weekly = new Reading { Captured = now, Week = new Window { Used = 0, End = now.AddDays(3) } };
+            xField.SetValue(f,weekly);
+            using (var shot = SpriteFrame(f)) { }
+            int spriteX = (f.Width-96)/2;
+            move.Invoke(f,new object[] { new MouseEventArgs(MouseButtons.None,0,spriteX+11,69,0) });
+            Check(tooltip.GetToolTip(f).Contains("Claude · 36%") && tooltip.GetToolTip(f).Contains("5 horas"),"mão laranja mostra a janela curta");
+            move.Invoke(f,new object[] { new MouseEventArgs(MouseButtons.None,0,spriteX+86,69,0) });
+            Check(tooltip.GetToolTip(f).Contains("Codex · 0%") && tooltip.GetToolTip(f).Contains("7 dias") &&
+                tooltip.GetToolTip(f).Contains(weekly.Week.End.ToLocalTime().ToString("g",CultureInfo.GetCultureInfo("pt-BR"))),
+                "mão verde mostra zero, janela semanal e renovação no horário local");
+            xField.SetValue(f,originalX);
+            var original = f.Location;
+            var screens = Screen.AllScreens;
+            var toggle = f.ContextMenuStrip.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == "Modo apresentação por monitor");
+            var hide = f.ContextMenuStrip.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == "Recolher à bandeja");
+            foreach (var screen in screens)
+            using (var slide = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual,
+                Bounds = screen.Bounds, ShowInTaskbar = false, TopMost = true })
+            {
+                f.Location = new Point(screen.WorkingArea.Left+20,screen.WorkingArea.Top+20);
+                // WinForms can constrain a new top-level window to the work area during first show.
+                slide.Show(); slide.Bounds = screen.Bounds; Application.DoEvents();
+                Check(Presentation.IsFullScreen(screen.Bounds,f.Handle),"janela de apresentação real em " + screen.DeviceName);
+                foreach (var other in screens.Where(s => s.DeviceName != screen.DeviceName))
+                {
+                    f.Location = new Point(other.WorkingArea.Left+20,other.WorkingArea.Top+20);
+                    f.CheckPresentation();
+                    Check(f.Visible,"DUO continua visível no outro monitor");
+                }
+                f.Location = new Point(screen.WorkingArea.Left+20,screen.WorkingArea.Top+20);
+                var before = f.Location;
+                f.CheckPresentation(); Check(!f.Visible,"oculta apenas no monitor ocupado");
+                toggle.PerformClick(); Check(f.Visible && !Preferences.Load(settings).PresentationMode,"desativar restaura e salva");
+                toggle.PerformClick(); f.CheckPresentation();
+                slide.Bounds = new Rectangle(screen.WorkingArea.Location,new Size(320,200));
+                f.CheckPresentation(); Check(f.Visible && f.Location == before,"restaura na posição anterior ao sair de tela cheia");
+                slide.FormBorderStyle = FormBorderStyle.Sizable;
+                slide.WindowState = FormWindowState.Maximized;
+                Application.DoEvents(); f.CheckPresentation();
+                Check(f.Visible,"janela comum maximizada mantém o mascote");
+                slide.WindowState = FormWindowState.Normal; slide.FormBorderStyle = FormBorderStyle.None;
+                slide.Bounds = screen.Bounds; f.CheckPresentation(); hide.PerformClick();
+                slide.Close(); f.CheckPresentation();
+                Check(!f.Visible,"ocultação manual prevalece após apresentação");
+                f.Reveal();
+            }
+            f.Location = original;
         }
         static void Preview(string root, string target)
         {
@@ -326,6 +411,7 @@ namespace Duo
             {
                 f.Show(); var wait = Stopwatch.StartNew();
                 while (wait.ElapsedMilliseconds < 1200) { Application.DoEvents(); Thread.Sleep(15); }
+                CheckHandsAndScreens(f,settingsPath);
                 int compactWidth = 108 + 2 * Desktop.HandMargin;
                 Check(f.Width == compactWidth,"início somente com o mascote");
                 var formType = typeof(Control);
