@@ -5,7 +5,7 @@ using System.Windows.Forms;
 
 namespace Duo
 {
-    internal static class Alien
+    internal static partial class Alien
     {
         // Each cell is one pixel. The centre seam belongs to the two palettes.
         static readonly string[] Mask = {
@@ -46,11 +46,16 @@ namespace Duo
             LensRed = new SolidBrush(Color.FromArgb(245, 44, 47)),
             LensCore = new SolidBrush(Color.FromArgb(255, 196, 76)),
             LeftShade = new SolidBrush(Color.FromArgb(171, 85, 55)), RightShade = new SolidBrush(Color.FromArgb(47, 128, 100));
-        internal static void Draw(Graphics g, int x, int y, int scale, int frame, Reading left, Reading right, DateTime now, bool pause)
+        internal static void Draw(Graphics g, int x, int y, int scale, int frame, Reading left, Reading right, DateTime now, bool pause, string mascot = "duo")
         {
             bool active = !pause && (left.Working(now) || right.Working(now));
             int phase = frame % (active ? 6 : 12);
             y += phase < (active ? 3 : 6) ? 0 : scale;
+            if (mascot == "hal" || mascot == "byte")
+            {
+                DrawVariant(g, x, y, scale, frame, left, right, now, pause, mascot);
+                return;
+            }
             for (int row = 0; row < Mask.Length; row++)
                 for (int col = 0; col < Mask[row].Length; col++)
                 {
@@ -110,11 +115,11 @@ namespace Duo
                 g.FillRectangle(Brushes.WhiteSmoke, x+s, y, s, s);
             }
         }
-        internal static Bitmap IconBitmap()
+        internal static Bitmap IconBitmap(string mascot = "duo")
         {
             var bmp = new Bitmap(32, 32);
             using (var g = Graphics.FromImage(bmp))
-                Draw(g, 0, 1, 1, 0, new Reading(), new Reading(), DateTime.UtcNow, false);
+                Draw(g, 0, 1, 1, 0, new Reading(), new Reading(), DateTime.UtcNow, false, mascot);
             return bmp;
         }
     }

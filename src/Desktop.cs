@@ -17,9 +17,10 @@ namespace Duo
         public bool Playful { get; set; }
         public bool Pin { get; set; }
         public string Language { get; set; }
+        public string Mascot { get; set; }
         public int X { get; set; }
         public int Y { get; set; }
-        public Preferences() { Language = "pt-BR"; Playful = true; Animate = true; Pin = true; X = Int32.MinValue; Y = Int32.MinValue; }
+        public Preferences() { Language = "pt-BR"; Mascot = "duo"; Playful = true; Animate = true; Pin = true; X = Int32.MinValue; Y = Int32.MinValue; }
         internal static string FileName { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DuoAlien", "preferences.json"); } }
         internal static Preferences Load(string path = null)
         {
@@ -67,7 +68,8 @@ namespace Duo
         readonly string preferencesFile;
         readonly Feed cf, xf;
         readonly NotifyIcon tray;
-        readonly Icon alienIcon;
+        Icon petIcon;
+        readonly ToolStripMenuItem mascots = new ToolStripMenuItem { Tag = UiLabel.Mascot };
         readonly ContextMenuStrip menu = new ContextMenuStrip();
         readonly ToolTip help = new ToolTip { AutoPopDelay = 15000 };
         readonly ToolStripMenuItem pause = new ToolStripMenuItem { Tag = UiLabel.Pause };
@@ -91,6 +93,7 @@ namespace Duo
         readonly ToolStripMenuItem panelToggle;
         const int ExitFrame = 15, RunFrame = 22;
         int playStep, playTravel, runSteps, nextDirection = 1;
+        int clawOffset;
         bool manualPlay;
         DateTime nextPlay = DateTime.UtcNow.AddSeconds(45);
         int frame, idleSeconds = 2;
@@ -102,14 +105,10 @@ namespace Duo
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false;
             DoubleBuffered = true; KeyPreview = true; BackColor = Key; TransparencyKey = Key;
             StartPosition = FormStartPosition.Manual; AutoScaleMode = AutoScaleMode.None;
-            using (Bitmap bmp = Alien.IconBitmap())
-            {
-                IntPtr h = bmp.GetHicon();
-                try { using (var borrowed = Icon.FromHandle(h)) alienIcon = (Icon)borrowed.Clone(); }
-                finally { DestroyIcon(h); }
-            }
-            Icon = alienIcon;
-            tray = new NotifyIcon { Icon = alienIcon, ContextMenuStrip = menu, Visible = true };
+            if (prefs.Mascot != "hal" && prefs.Mascot != "byte") prefs.Mascot = "duo";
+            tray = new NotifyIcon { ContextMenuStrip = menu };
+            UpdatePetIcon();
+            tray.Visible = true;
             tray.DoubleClick += delegate { Reveal(); };
             AddCommand(UiLabel.Show, delegate { Reveal(); });
             AddCommand(UiLabel.Hide, delegate { Hide(); });
@@ -147,6 +146,10 @@ namespace Duo
                 AnimationSpeed(); Invalidate();
             };
             menu.Items.Add(pause);
+            AddMascot("duo","DUO");
+            AddMascot("hal","HAL 9000");
+            AddMascot("byte","Byte");
+            menu.Items.Add(mascots);
             for (int i = 0; i < UiText.Codes.Length; i++)
             {
                 string code = UiText.Codes[i];
@@ -173,7 +176,10 @@ namespace Duo
                 }
             }
             polling.Tick += async delegate { polling.Stop(); await Collect(); };
-            animation.Tick += delegate { frame = (frame + 1) % 276; AdvancePlay(DateTime.UtcNow); Invalidate(new Rectangle(0, 0, Width, 88)); };
+            animation.Tick += delegate {
+                frame = (frame + 1) % 276; AdvancePlay(DateTime.UtcNow);
+                Invalidate(new Rectangle(0, 0, Width, prefs.Hud ? 88 : Height));
+            };
             Shown += delegate { LayoutPet(); Clamp(); Schedule(1); AnimationSpeed(); };
             VisibleChanged += delegate { EndPlay(true); AnimationSpeed(); };
             menu.Opening += delegate { EndPlay(false); };
@@ -183,7 +189,8 @@ namespace Duo
             };
             MouseDown += delegate(object sender, MouseEventArgs e) {
                 if (e.Button != MouseButtons.Left) return;
-                EndPlay(false); pressed = true; dragging = false; pressScreen = PointToScreen(e.Location); origin = Location; Capture = true;
+                pressScreen = PointToScreen(e.Location); EndPlay(false);
+                pressed = true; dragging = false; origin = Location; Capture = true;
             };
             MouseMove += delegate(object sender, MouseEventArgs e) {
                 if (pressed)
@@ -216,12 +223,35 @@ namespace Duo
         {
             menu.Items.Add(new ToolStripMenuItem(ui[label], null, click) { Tag = label });
         }
+        void UpdatePetIcon()
+        {
+            var previous = petIcon;
+            using (Bitmap bitmap = Alien.IconBitmap(prefs.Mascot))
+            {
+                IntPtr handle = bitmap.GetHicon();
+                try { using (var icon = Icon.FromHandle(handle)) petIcon = (Icon)icon.Clone(); }
+                finally { DestroyIcon(handle); }
+            }
+            Icon = tray.Icon = petIcon;
+            if (previous != null) previous.Dispose();
+        }
+        void AddMascot(string id, string name)
+        {
+            var item = new ToolStripMenuItem(name) { Checked = prefs.Mascot == id };
+            item.Click += delegate {
+                if (prefs.Mascot == id) return;
+                prefs.Mascot = id;
+                foreach (ToolStripMenuItem option in mascots.DropDownItems) option.Checked = option == item;
+                UpdatePetIcon(); Invalidate(); Save();
+            };
+            mascots.DropDownItems.Add(item);
+        }
         void ShowAbout()
         {
             using (var dialog = new Form())
             {
                 dialog.Text = ui[UiLabel.About] + " · DUO";
-                dialog.Icon = alienIcon;
+                dialog.Icon = petIcon;
                 dialog.FormBorderStyle = FormBorderStyle.FixedDialog;
                 dialog.MaximizeBox = dialog.MinimizeBox = dialog.ShowInTaskbar = false;
                 dialog.StartPosition = Visible ? FormStartPosition.CenterParent : FormStartPosition.CenterScreen;
@@ -278,7 +308,12 @@ namespace Duo
         void EndPlay(bool goHome)
         {
             bool playing = playStep > 0;
-            if (playStep > 0 && goHome) Location = playHome;
+            if (playing)
+            {
+                Point landing = goHome ? playHome : new Point(Left, Top + clawOffset);
+                Bounds = new Rectangle(landing, new Size(Width,88));
+            }
+            clawOffset = 0;
             playStep = 0;
             manualPlay = false;
             if (playing && !closed) AnimationSpeed();
@@ -301,21 +336,44 @@ namespace Duo
                 nextDirection *= -1;
             }
             playStep++;
-            if (playStep < ExitFrame)
+            if (playStep < ExitFrame && prefs.Mascot == "duo")
                 Location = new Point(playHome.X + playTravel * Math.Min(8, playStep) / 8, playHome.Y);
             else if (playStep == ExitFrame)
             {
-                portalExit = ChooseExit(Screen.FromControl(this).WorkingArea, Size, Location);
-                Location = portalExit;
+                var area = Screen.FromControl(this).WorkingArea;
+                if (prefs.Mascot == "byte")
+                {
+                    int rise = Math.Max(0,Math.Min(playHome.Y - area.Top, area.Height / 4));
+                    portalExit = new Point(playHome.X, playHome.Y - rise);
+                    // One transparent window contains the cat and its entire scratch trail.
+                    Bounds = new Rectangle(portalExit,new Size(Width,88 + rise));
+                }
+                else
+                {
+                    portalExit = ChooseExit(area, Size, Location);
+                    Location = portalExit;
+                }
                 double dx = playHome.X - portalExit.X, dy = playHome.Y - portalExit.Y;
-                runSteps = Math.Max(12, Math.Min(110, (int)Math.Ceiling(Math.Sqrt(dx*dx + dy*dy) / 28)));
+                runSteps = prefs.Mascot == "byte" ? 64 :
+                    Math.Max(18, Math.Min(110, (int)Math.Ceiling(Math.Sqrt(dx*dx + dy*dy) / 28)));
             }
             else if (playStep >= RunFrame)
             {
                 int step = playStep - RunFrame + 1;
                 if (step >= runSteps) { EndPlay(true); return; }
-                Location = new Point(portalExit.X + (playHome.X - portalExit.X) * step / runSteps,
-                    portalExit.Y + (playHome.Y - portalExit.Y) * step / runSteps);
+                if (prefs.Mascot == "byte")
+                {
+                    // Hold on for two frames, then slip for six.
+                    int slip = step / 8 * 6 + Math.Max(0,step % 8 - 2);
+                    clawOffset = (playHome.Y - portalExit.Y) * slip / (runSteps / 8 * 6);
+                }
+                else
+                {
+                    double t = (double)step / runSteps;
+                    if (prefs.Mascot == "hal") t = t*t*(3 - 2*t);
+                    Location = new Point(portalExit.X + (int)Math.Round((playHome.X - portalExit.X)*t),
+                        portalExit.Y + (int)Math.Round((playHome.Y - portalExit.Y)*t));
+                }
             }
             animation.Interval = playStep >= RunFrame ? 40 : 120;
         }
@@ -463,24 +521,27 @@ namespace Duo
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e); var g = e.Graphics; var now = DateTime.UtcNow;
-            int depth = Math.Max(0, Math.Min(6, Math.Min(playStep - 8, RunFrame - playStep))) * 14;
-            bool running = playStep >= RunFrame;
-            int hop = playStep > 0 && depth == 0 && playStep % 4 < 2 ? (running ? -5 : -3) : 0;
             int spriteX = (Width - 96)/2;
-            if (running)
+            bool cat = prefs.Mascot == "byte", camera = prefs.Mascot == "hal";
+            bool departing = playStep > 0 && playStep < ExitFrame;
+            bool ship = !cat && !camera && playStep > ExitFrame;
+            bool vanished = playStep == ExitFrame || (!cat && playStep >= (camera ? 11 : 14) && departing);
+            int depth = cat && departing ? Math.Max(0,playStep - 6)*12 : 0;
+            int spriteY = clawOffset + depth;
+            if (!vanished)
             {
-                int dust = playHome.X >= portalExit.X ? spriteX - 1 : spriteX + 81;
-                int lift = playStep % 4 * 2;
-                g.FillRectangle(Brushes.DarkSlateGray, dust, 75 - lift, 12, 3);
-                g.FillRectangle(Brushes.Aquamarine, dust + 4, 79 - lift, 5, 2);
+                if (cat && playStep > ExitFrame) Alien.DrawClaws(g,spriteX,clawOffset);
+                var state = g.Save();
+                if (depth > 0) g.SetClip(new Rectangle(0,0,Width,81), System.Drawing.Drawing2D.CombineMode.Intersect);
+                if (!cat && !camera && departing && playStep > 7)
+                    g.SetClip(new Rectangle(0,0,Width,(14-playStep)*12), System.Drawing.Drawing2D.CombineMode.Intersect);
+                if (ship) Alien.DrawShip(g,spriteX,frame,c,x,now);
+                else Alien.Draw(g,spriteX,spriteY,3,prefs.Animate ? frame : 0,c,x,now,pause.Checked,prefs.Mascot);
+                if (camera && departing) Alien.DrawFlare(g,spriteX,playStep);
+                DrawHandQuota(g,c,now,spriteX+15,64+spriteY,true);
+                DrawHandQuota(g,x,now,spriteX+81,64+spriteY,false);
+                g.Restore(state);
             }
-            var spriteState = g.Save();
-            if (depth > 0) g.SetClip(new Rectangle(0,0,Width,81), System.Drawing.Drawing2D.CombineMode.Intersect);
-            Alien.Draw(g, spriteX, depth + hop, 3, prefs.Animate ? frame : 0, c, x, now, pause.Checked);
-            int handY = 64 + depth + hop;
-            DrawHandQuota(g, c, now, spriteX + 15, handY, true);
-            DrawHandQuota(g, x, now, spriteX + 81, handY, false);
-            g.Restore(spriteState);
             if (depth > 0)
             {
                 g.FillRectangle(Brushes.DarkSlateGray, spriteX + 15, 81, 66, 6);
@@ -503,7 +564,7 @@ namespace Duo
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             closed = true; polling.Dispose(); animation.Dispose(); tray.Visible = false; tray.Dispose();
-            menu.Dispose(); help.Dispose(); alienIcon.Dispose(); head.Dispose(); body.Dispose(); small.Dispose(); digits.Dispose(); handFont.Dispose();
+            menu.Dispose(); help.Dispose(); petIcon.Dispose(); head.Dispose(); body.Dispose(); small.Dispose(); digits.Dispose(); handFont.Dispose();
             base.OnFormClosed(e);
         }
     }
