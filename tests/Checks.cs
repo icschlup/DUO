@@ -1,0 +1,211 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace Duo
+{
+    internal static class Checks
+    {
+        static int assertions;
+        static void Check(bool condition, string name)
+        {
+            if (!condition) throw new Exception(name);
+            assertions++;
+        }
+        static readonly Encoding Utf8 = new UTF8Encoding(false);
+        static string Msg(string id, DateTime time, int n)
+        {
+            return "{\"type\":\"assistant\",\"timestamp\":\"" + time.ToString("o") +
+                "\",\"message\":{\"id\":\"" + id + "\",\"usage\":{\"input_tokens\":" + n +
+                ",\"output_tokens\":2,\"cache_read_input_tokens\":3,\"cache_creation_input_tokens\":4}}}";
+        }
+        static string Token(DateTime time, int n, long end)
+        {
+            return "{\"type\":\"event_msg\",\"timestamp\":\"" + time.ToString("o") +
+                "\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"total_tokens\":" + n +
+                "}},\"rate_limits\":{\"primary\":{\"used_percent\":0,\"window_minutes\":300,\"resets_at\":" + end +
+                "},\"secondary\":{\"used_percent\":88.5,\"window_minutes\":10080,\"resets_at\":" + end + "}}}}";
+        }
+        static void Fixtures(string root)
+        {
+            string config = Path.Combine(root,"prefs.json");
+            var prefs = new Preferences { X = 80, Hud = false };
+            Check(prefs.Save(config) && Preferences.Load(config).X == 80,"gravação de preferências");
+            prefs.X = 90;
+            Check(prefs.Save(config) && Preferences.Load(config).X == 90 && !Preferences.Load(config).Hud,"troca atômica de preferências");
+            File.WriteAllText(config,"{broken");
+            Check(!Preferences.Load(config).Hud,"recuperação de preferências no modo compacto");
+            File.WriteAllText(config,"{\"Hud\":true,\"Animate\":false,\"Pin\":false,\"X\":10,\"Y\":30}");
+            var migrated = Preferences.Load(config);
+            Check(!migrated.Hud && migrated.Playful && !migrated.Pin && !migrated.Animate &&
+                migrated.X == 104 && migrated.Y == 30,"migração do painel antigo preserva centro e escolhas");
+            var now = DateTime.UtcNow;
+            string cDir = Directory.CreateDirectory(Path.Combine(root,"projects")).FullName;
+            string xDir = Directory.CreateDirectory(Path.Combine(root,"sessions")).FullName;
+            string cPath = Path.Combine(cDir,"one.jsonl"), xPath = Path.Combine(xDir,"one.jsonl");
+            string status = Path.Combine(root,"status.json");
+            long unix = (long)(now - Fields.Epoch).TotalSeconds;
+            var claude = new Feed(true,cDir,status); var codex = new Feed(false,xDir,null);
+            Check(new Feed(true,Path.Combine(root,"absent"),null).Poll(now).Missing,"pasta ausente");
+            File.WriteAllText(status,"{\"captured_at_epoch\":" + unix +
+                ",\"rate_limits\":{\"five_hour\":{\"used_percentage\":12.5,\"resets_at\":" + (unix+100) + "}}}",Utf8);
+            var c = Msg("a",now.AddSeconds(-10),10);
+            File.WriteAllText(cPath,c+"\n"+Msg("old",now.AddHours(-6),700)+"\n{invalid usage}\n",Utf8);
+            File.WriteAllText(Path.Combine(cDir,"copy.jsonl"),c+"\n",Utf8);
+            string x = Token(now,42,unix+3600);
+            File.WriteAllText(xPath,x.Substring(0,12),Utf8);
+            Check(codex.Poll(now).Tokens == null,"linha parcial");
+            File.AppendAllText(xPath,x.Substring(12)+"\r\n",Utf8);
+            var r = codex.Poll(now);
+            Check(r.Tokens == 42 && r.Short.Used == 0 && r.Week.Used == 88.5 && r.Alert,"tokens e duas cotas Codex");
+            long bytes = codex.BytesRead;
+            Check(codex.Poll(now).Tokens == 42 && codex.BytesRead == bytes,"cache sem releitura");
+            File.AppendAllText(xPath,Token(now.AddSeconds(1),44,unix+3600).Replace("\"primary\":","\"limit_id\":\"spark\",\"primary\":")+"\n",Utf8);
+            r = codex.Poll(now.AddSeconds(2));
+            Check(r.Tokens == 44 && r.Captured == now,"balde independente");
+            r = claude.Poll(now);
+            Check(r.Tokens == 19 && r.Short.Used == 12.5 && r.Week == null,"Claude cache e deduplicação entre arquivos");
+            File.AppendAllText(cPath,Msg("a",now,20)+"\n"+Msg("b",now,0)+"\n",Utf8);
+            Check(claude.Poll(now).Tokens == 38,"atualização de mensagem e segunda mensagem");
+            Check(claude.Poll(now.AddSeconds(101)).Short == null,"reset de cota");
+            Check(codex.Poll(now.AddMinutes(11)).Week == null,"cota antiga");
+            File.WriteAllText(status,"{bad}",Utf8);
+            r = claude.Poll(now.AddMinutes(11));
+            Check(r.Fault && r.Tokens == 38,"captura inválida mantém tokens");
+            File.WriteAllText(xPath,Token(now,7,unix+3600)+"\n",Utf8);
+            Check(codex.Poll(now).Tokens == 7,"truncamento");
+            Check(claude.Poll(now.AddHours(5)).Tokens == null,"expiração sem escrita");
+            var huge = Path.Combine(cDir,"large.jsonl");
+            File.WriteAllText(huge,new string('x',2200000)+"\n"+Msg("final",now,5)+"\n",Utf8);
+            var big = new Feed(true,cDir,null);
+            Check(big.Poll(now).Partial,"limite de leitura por ciclo");
+            big.Poll(now);
+            Check(big.Poll(now).Tokens == 52,"recuperação após registro longo");
+            File.Delete(huge);
+            Check(big.Poll(now.AddSeconds(46)).Tokens == 38,"remoção de arquivo");
+            File.WriteAllText(status,"{\"captured_at_epoch\":" + unix +
+                ",\"rate_limits\":{\"five_hour\":{\"used_percentage\":9999,\"resets_at\":" + (unix+100) + "}}}",Utf8);
+            Check(claude.Poll(now).Short == null,"percentual fora do intervalo");
+        }
+        static void Live()
+        {
+            var now = DateTime.UtcNow;
+            foreach (bool isClaude in new[]{true,false})
+            {
+                var f = Feed.Default(isClaude);
+                var sw = Stopwatch.StartNew();
+                Reading r;
+                do { r = f.Poll(now); } while (r.Partial && sw.Elapsed.TotalSeconds < 90);
+                long bytes = f.BytesRead;
+                var warm = Stopwatch.StartNew(); f.Poll(now); warm.Stop();
+                Console.WriteLine("{0}: tokens={1} 5h={2} 7d={3} pasta={4} parcial={5} erro={6} bytes={7} bytes_ciclo_seguinte={8} ms_ciclo_seguinte={9}",
+                    isClaude ? "Claude" : "Codex", r.Tokens.HasValue, r.Short != null,r.Week != null,!r.Missing,r.Partial,r.Fault,
+                    bytes,f.BytesRead-bytes,warm.ElapsedMilliseconds);
+            }
+        }
+        static void Preview(string root, string target)
+        {
+            var now = DateTime.UtcNow;
+            string dir = Directory.CreateDirectory(Path.Combine(root,"preview")).FullName;
+            string codes = Directory.CreateDirectory(Path.Combine(root,"preview-x")).FullName;
+            string status = Path.Combine(root,"preview.json");
+            long unix = (long)(now-Fields.Epoch).TotalSeconds;
+            File.WriteAllText(status,"{\"captured_at_epoch\":" + unix + ",\"rate_limits\":{\"five_hour\":{\"used_percentage\":36,\"resets_at\":" + (unix+7200) +
+                "},\"seven_day\":{\"used_percentage\":64,\"resets_at\":" + (unix+86400) + "}}}",Utf8);
+            File.WriteAllText(Path.Combine(dir,"example.jsonl"),Msg("demo",now,36473)+"\n",Utf8);
+            File.WriteAllText(Path.Combine(codes,"example.jsonl"),Token(now,8140,unix+3600).Replace("\"used_percent\":0,","\"used_percent\":24,")+"\n",Utf8);
+            var cf = new Feed(true,dir,status);
+            var xf = new Feed(false,codes,null);
+            string settingsPath = Path.Combine(root,"ui.json");
+            using (var f = new Desktop(new Preferences(),cf,xf,settingsPath))
+            {
+                f.Show(); var wait = Stopwatch.StartNew();
+                while (wait.ElapsedMilliseconds < 1200) { Application.DoEvents(); Thread.Sleep(15); }
+                Check(f.Width == 108,"início somente com o mascote");
+                var formType = typeof(Control);
+                var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                Action<string,int,int> mouse = (name,px,py) => formType.GetMethod(name,flags).Invoke(f,
+                    new object[] { new MouseEventArgs(MouseButtons.Left,1,px,py,0) });
+                var before = f.Location;
+                mouse("OnMouseDown",52,40); mouse("OnMouseMove",34,29); mouse("OnMouseUp",52,40);
+                Check(f.Width == 108 && f.Left == before.X - 18 && f.Top == before.Y - 11 &&
+                    Preferences.Load(settingsPath).X == f.Left,"arraste move e salva sem abrir painel");
+                using (var compact = new Bitmap(f.Width,f.Height))
+                {
+                    f.DrawToBitmap(compact,new Rectangle(Point.Empty,f.Size));
+                    compact.MakeTransparent(Color.Magenta);
+                    compact.Save(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(target)),
+                        Path.GetFileNameWithoutExtension(target)+"-compacto.png"),ImageFormat.Png);
+                }
+                // Put the fixture away from the live pointer without moving the user's mouse.
+                if (f.Bounds.Contains(System.Windows.Forms.Cursor.Position))
+                    f.Location = Screen.FromControl(f).WorkingArea.Location;
+                var home = f.Location;
+                var future = DateTime.UtcNow.AddMinutes(2);
+                for (int i = 0; i < 8; i++) f.AdvancePlay(future);
+                Check(f.Left != home.X && Screen.FromControl(f).WorkingArea.Contains(f.Bounds),"passeio dentro do monitor");
+                for (int i = 8; i < 26; i++) f.AdvancePlay(future);
+                Check(f.Location == home,"volta do portal ao ponto de partida");
+                mouse("OnMouseDown",52,40); mouse("OnMouseUp",52,40);
+                Check(f.Width == 296 && f.Controls.Cast<Control>().Any(b => b.AccessibleName == "Configurações" && b.Visible),
+                    "clique abre detalhes e configurações");
+                using (var bitmap = new Bitmap(f.Width,f.Height))
+                {
+                    f.DrawToBitmap(bitmap,new Rectangle(Point.Empty,f.Size));
+                    bitmap.MakeTransparent(Color.Magenta); bitmap.Save(target,ImageFormat.Png);
+                }
+                var menu = f.ContextMenuStrip.Items;
+                ((Button)f.Controls.Cast<Control>().Single(b => b.AccessibleName == "Recolher painel")).PerformClick();
+                Check(f.Width == 108 && !Preferences.Load(settingsPath).Hud,"painel compacto via menu");
+                menu.Cast<ToolStripItem>().Single(i => i.Text == "Brincar de esconde-esconde").PerformClick();
+                var quiet = f.Location;
+                f.AdvancePlay(future);
+                Check(f.Location == quiet && !Preferences.Load(settingsPath).Playful,"brincadeira desativável");
+                menu.Cast<ToolStripItem>().Single(i => i.Text == "Animar mascote").PerformClick();
+                Check(!Preferences.Load(settingsPath).Animate,"animação via menu");
+                menu.Cast<ToolStripItem>().Single(i => i.Text == "Sempre à frente").PerformClick();
+                Check(!f.TopMost && !Preferences.Load(settingsPath).Pin,"fixação via menu");
+                menu.Cast<ToolStripItem>().Single(i => i.Text == "Recolher à bandeja").PerformClick();
+                Check(!f.Visible,"recolher");
+                menu.Cast<ToolStripItem>().Single(i => i.Text == "Mostrar mascote").PerformClick();
+                Check(f.Visible,"restaurar");
+                f.Close();
+            }
+        }
+        [STAThread]
+        public static int Main(string[] args)
+        {
+            string root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"duo-check-"+Guid.NewGuid().ToString("N"))).FullName;
+            try
+            {
+                Fixtures(root);
+                if (args.Contains("--compare-history"))
+                {
+                    long timestamp = Int64.Parse(Console.ReadLine(),CultureInfo.InvariantCulture);
+                    long expected = Int64.Parse(Console.ReadLine(),CultureInfo.InvariantCulture);
+                    var clock = Fields.Epoch.AddMilliseconds(timestamp);
+                    var feed = Feed.Default(true);
+                    var sw = Stopwatch.StartNew(); Reading value;
+                    do { value = feed.Poll(clock); } while (value.Partial && sw.Elapsed.TotalSeconds < 90);
+                    Check(!value.Partial && !value.Fault && value.Tokens == expected,"comparação independente do histórico Claude");
+                    Console.WriteLine("Histórico real do Claude conferido com relógio retroativo.");
+                }
+                if (args.Contains("--live")) Live();
+                if (args.Contains("--desktop")) DesktopSmoke.Run(root);
+                int preview = Array.IndexOf(args,"--preview");
+                if (preview >= 0) { Application.EnableVisualStyles(); Preview(root,args[preview+1]); }
+                Console.WriteLine("OK: {0} verificacoes.",assertions);
+                return 0;
+            }
+            catch (Exception e) { Console.Error.WriteLine("Falha: "+e.GetType().Name+" ("+e.Message+")"); return 1; }
+            finally { Directory.Delete(root,true); }
+        }
+    }
+}
