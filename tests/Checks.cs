@@ -74,7 +74,7 @@ namespace Duo
         static string Msg(string id, DateTime time, int n)
         {
             return "{\"type\":\"assistant\",\"timestamp\":\"" + time.ToString("o") +
-                "\",\"message\":{\"id\":\"" + id + "\",\"usage\":{\"input_tokens\":" + n +
+                "\",\"message\":{\"stop_reason\":\"end_turn\",\"id\":\"" + id + "\",\"usage\":{\"input_tokens\":" + n +
                 ",\"output_tokens\":2,\"cache_read_input_tokens\":3,\"cache_creation_input_tokens\":4}}}";
         }
         static string Token(DateTime time, int n, long end)
@@ -86,6 +86,7 @@ namespace Duo
         }
         static void Fixtures(string root)
         {
+            ActivityFixtures(root);
             string config = Path.Combine(root,"prefs.json");
             var prefs = new Preferences { X = 80, Hud = false };
             Check(prefs.Save(config) && Preferences.Load(config).X == 80,"gravação de preferências");
@@ -153,6 +154,51 @@ namespace Duo
                 ",\"rate_limits\":{\"five_hour\":{\"used_percentage\":9999,\"resets_at\":" + (unix+100) + "}}}",Utf8);
             Check(claude.Poll(now).Short == null,"percentual fora do intervalo");
         }
+        static void ActivityFixtures(string root)
+        {
+            var now = DateTime.UtcNow.AddSeconds(-20);
+            string dir = Directory.CreateDirectory(Path.Combine(root,"codex-activity")).FullName;
+            string first = Path.Combine(dir,"one.jsonl"), second = Path.Combine(dir,"two.jsonl");
+            File.WriteAllText(second,"",Utf8);
+            Action<string,int,string> codexEvent = (path,sec,payload) => File.AppendAllText(path,
+                "{\"timestamp\":\"" + now.AddSeconds(sec).ToString("o") + "\",\"type\":\"event_msg\",\"payload\":{" + payload + "}}\n",Utf8);
+            var codex = new Feed(false,dir,null);
+            codexEvent(first,0,"\"type\":\"task_started\",\"turn_id\":\"a\"");
+            Check(codex.Poll(now).State(now) == PetActivity.Receiving,"recepção de turno Codex");
+            Check(codex.Poll(now.AddSeconds(5)).State(now.AddSeconds(5)) == PetActivity.Working,"turno em processamento");
+            codexEvent(first,6,"\"type\":\"task_complete\",\"turn_id\":\"anterior\"");
+            Check(codex.Poll(now.AddSeconds(6)).Working(now.AddSeconds(6)),"fim de outro turno preserva o ativo");
+            codexEvent(second,7,"\"type\":\"user_message\"");
+            codexEvent(first,8,"\"type\":\"turn_aborted\",\"turn_id\":\"a\"");
+            Check(codex.Poll(now.AddSeconds(13)).Working(now.AddSeconds(13)),"sessão simultânea segue ativa");
+            codexEvent(second,14,"\"type\":\"task_complete\"");
+            codexEvent(first,15,"\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"total_tokens\":12}}");
+            var idle = codex.Poll(now.AddSeconds(16));
+            Check(idle.Tokens == 12 && idle.State(now.AddSeconds(16)) == PetActivity.Idle,"token após encerramento não reabre turno");
+            codexEvent(first,17,"\"type\":\"task_started\"");
+            Check(codex.Poll(now.AddSeconds(17)).State(now.AddMinutes(11)) == PetActivity.Idle,"turno órfão expira");
+
+            dir = Directory.CreateDirectory(Path.Combine(root,"claude-activity")).FullName;
+            string pathC = Path.Combine(dir,"one.jsonl");
+            Action<int,string> write = (sec,body) => File.AppendAllText(pathC,"{\"timestamp\":\"" +
+                now.AddSeconds(sec).ToString("o") + "\"," + body + "}\n",Utf8);
+            var claude = new Feed(true,dir,null);
+            write(0,"\"type\":\"user\",\"isMeta\":true,\"message\":{\"content\":\"meta\"}");
+            write(1,"\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\"}]}");
+            Check(claude.Poll(now.AddSeconds(1)).State(now.AddSeconds(1)) == PetActivity.Idle,"metadados e ferramentas não são prompts");
+            write(2,"\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"image\"},{\"type\":\"text\"}]}");
+            Check(claude.Poll(now.AddSeconds(2)).State(now.AddSeconds(2)) == PetActivity.Receiving,"prompt multimodal Claude");
+            write(5,"\"type\":\"assistant\",\"message\":{\"stop_reason\":\"tool_use\"}");
+            write(7,"\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\"}]}");
+            Check(claude.Poll(now.AddSeconds(7)).State(now.AddSeconds(7)) == PetActivity.Working,"ferramenta mantém processamento");
+            write(9,"\"type\":\"assistant\",\"message\":{\"stop_reason\":\"end_turn\"}");
+            Check(claude.Poll(now.AddSeconds(9)).State(now.AddSeconds(9)) == PetActivity.Idle,"fim de resposta Claude");
+            write(10,"\"type\":\"user\",\"message\":{\"content\":\"synthetic\"}");
+            write(11,"\"type\":\"system\",\"subtype\":\"turn_duration\"");
+            var quick = claude.Poll(now.AddSeconds(11));
+            Check(quick.State(now.AddSeconds(11)) == PetActivity.Receiving && !quick.Working(now.AddSeconds(14)),
+                "prompt rápido tem reação breve e encerra");
+        }
         static void Live()
         {
             var now = DateTime.UtcNow;
@@ -189,8 +235,78 @@ namespace Duo
                 pet.Close();
             }
         }
+        static bool WaitForState(Desktop pet, string text, int milliseconds)
+        {
+            var elapsed = Stopwatch.StartNew();
+            do
+            {
+                Application.DoEvents();
+                if (pet.AccessibleName.Contains(text)) return true;
+                Thread.Sleep(20);
+            } while (elapsed.ElapsedMilliseconds < milliseconds);
+            return false;
+        }
+        static void LiveReactionFixture(string root)
+        {
+            string dir = Directory.CreateDirectory(Path.Combine(root,"watch-reaction")).FullName;
+            using (var pet = new Desktop(new Preferences(),new Feed(true,Path.Combine(root,"none"),null),
+                new Feed(false,dir,null),Path.Combine(root,"watch-prefs.json")))
+            {
+                pet.Show();
+                Check(WaitForState(pet,"Sem amostra recente",3000),"coleta inicial da janela");
+                string path = Path.Combine(dir,"new.jsonl");
+                Action<string> append = kind => File.AppendAllText(path,"{\"type\":\"event_msg\",\"timestamp\":\"" +
+                    DateTime.UtcNow.ToString("o") + "\",\"payload\":{\"type\":\"" + kind + "\"}}\n",Utf8);
+                append("task_started");
+                Check(WaitForState(pet,"Codex · Recebendo",3700),"arquivo novo acorda o mascote ocioso");
+                Check(WaitForState(pet,"Codex · Processando",6500),"recepção muda para processamento");
+                append("task_complete");
+                Check(WaitForState(pet,"Codex · Em repouso",3500),"fim de turno volta ao repouso");
+                pet.Close();
+            }
+        }
+        static void ReactionFrames(string target)
+        {
+            var now = DateTime.UtcNow;
+            var names = new[] { "duo", "hal", "byte" };
+            var phases = new[] { new Reading(), new Reading { PromptAt = now, BusyUntil = now.AddMinutes(1) },
+                new Reading { BusyUntil = now.AddMinutes(1) } };
+            using (var sheet = new Bitmap(124*8,90*9))
+            using (var atlas = Graphics.FromImage(sheet))
+            {
+              for (int row = 0; row < names.Length; row++)
+              {
+                var poses = new System.Collections.Generic.HashSet<string>();
+                for (int col = 0; col < phases.Length; col++)
+                {
+                    var frames = new System.Collections.Generic.HashSet<string>();
+                    for (int frame = 0; frame < 8; frame++)
+                    using (var image = new Bitmap(124,90))
+                    using (var g = Graphics.FromImage(image))
+                    using (var stream = new MemoryStream())
+                    {
+                        var left = new Reading(); var right = phases[col];
+                        g.Clear(Color.FromArgb(26,35,39));
+                        Alien.Draw(g,14,2,3,frame,left,right,now,false,names[row]);
+                        Alien.DrawReaction(g,14,2,3,frame,names[row],left,right,now);
+                        image.Save(stream,ImageFormat.Png);
+                        string signature = Convert.ToBase64String(stream.ToArray());
+                        frames.Add(signature);
+                        if (frame == 2) poses.Add(signature);
+                        atlas.DrawImageUnscaled(image,frame*124,(row*3+col)*90);
+                    }
+                    Check(frames.Count > 1,"animação em cada estado: " + names[row]);
+                }
+                Check(poses.Count == 3,"três poses distintas: " + names[row]);
+              }
+              sheet.Save(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(target)),
+                  Path.GetFileNameWithoutExtension(target)+"-activity.png"),ImageFormat.Png);
+            }
+        }
         static void Preview(string root, string target)
         {
+            LiveReactionFixture(root);
+            ReactionFrames(target);
             var now = DateTime.UtcNow;
             string dir = Directory.CreateDirectory(Path.Combine(root,"preview")).FullName;
             string codes = Directory.CreateDirectory(Path.Combine(root,"preview-x")).FullName;
