@@ -1,6 +1,5 @@
 using System;
 using System.Drawing;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -17,9 +16,10 @@ namespace Duo
         public bool Animate { get; set; }
         public bool Playful { get; set; }
         public bool Pin { get; set; }
+        public string Language { get; set; }
         public int X { get; set; }
         public int Y { get; set; }
-        public Preferences() { Playful = true; Animate = true; Pin = true; X = Int32.MinValue; Y = Int32.MinValue; }
+        public Preferences() { Language = "pt-BR"; Playful = true; Animate = true; Pin = true; X = Int32.MinValue; Y = Int32.MinValue; }
         internal static string FileName { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DuoAlien", "preferences.json"); } }
         internal static Preferences Load(string path = null)
         {
@@ -70,7 +70,9 @@ namespace Duo
         readonly Icon alienIcon;
         readonly ContextMenuStrip menu = new ContextMenuStrip();
         readonly ToolTip help = new ToolTip { AutoPopDelay = 15000 };
-        readonly ToolStripMenuItem pause = new ToolStripMenuItem("Pausar coleta");
+        readonly ToolStripMenuItem pause = new ToolStripMenuItem { Tag = UiLabel.Pause };
+        readonly ToolStripMenuItem languages = new ToolStripMenuItem { Tag = UiLabel.Language };
+        UiText ui;
         readonly System.Windows.Forms.Timer polling = new System.Windows.Forms.Timer();
         readonly System.Windows.Forms.Timer animation = new System.Windows.Forms.Timer();
         readonly Font head = new Font("Segoe UI", 10, FontStyle.Bold);
@@ -81,17 +83,21 @@ namespace Duo
             Muted = Color.FromArgb(172, 190, 190), Bright = Color.FromArgb(239, 246, 241);
         Reading c = new Reading(), x = new Reading();
         bool busy, closed, ready, pressed, dragging;
-        Point pressScreen, origin, playHome;
+        Point pressScreen, origin, playHome, portalExit, playPointer;
+        readonly Random random = new Random();
         readonly Button optionsButton, collapseButton;
         readonly ToolStripMenuItem panelToggle;
-        int playStep, playTravel, nextDirection = 1;
+        const int ExitFrame = 15, RunFrame = 22;
+        int playStep, playTravel, runSteps, nextDirection = 1;
+        bool manualPlay;
         DateTime nextPlay = DateTime.UtcNow.AddSeconds(45);
         int frame, idleSeconds = 2;
         int hoverRow = -1;
         internal Desktop(Preferences preferences, Feed claude, Feed codex, string settingsPath = null)
         {
             prefs = preferences; cf = claude; xf = codex; preferencesFile = settingsPath;
-            Text = "DUO — Alien de código"; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false;
+            ui = new UiText(prefs.Language);
+            FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false;
             DoubleBuffered = true; KeyPreview = true; BackColor = Key; TransparencyKey = Key;
             StartPosition = FormStartPosition.Manual; AutoScaleMode = AutoScaleMode.None;
             using (Bitmap bmp = Alien.IconBitmap())
@@ -101,14 +107,15 @@ namespace Duo
                 finally { DestroyIcon(h); }
             }
             Icon = alienIcon;
-            tray = new NotifyIcon { Icon = alienIcon, Text = "DUO · Abrir menu com o botão direito", ContextMenuStrip = menu, Visible = true };
+            tray = new NotifyIcon { Icon = alienIcon, ContextMenuStrip = menu, Visible = true };
             tray.DoubleClick += delegate { Reveal(); };
-            menu.Items.Add("Mostrar mascote", null, delegate { Reveal(); });
-            menu.Items.Add("Recolher à bandeja", null, delegate { Hide(); });
+            AddCommand(UiLabel.Show, delegate { Reveal(); });
+            AddCommand(UiLabel.Hide, delegate { Hide(); });
             menu.Items.Add(new ToolStripSeparator());
-            optionsButton = PanelButton("Opções", "Configurações", 170, 77, delegate { menu.Show(optionsButton, 0, optionsButton.Height); });
-            collapseButton = PanelButton("−", "Recolher painel", 250, 34, delegate { panelToggle.Checked = false; });
-            panelToggle = Toggle("Exibir painel", prefs.Hud, delegate(bool on) {
+            optionsButton = PanelButton(170, 77, delegate { menu.Show(optionsButton, 0, optionsButton.Height); });
+            collapseButton = PanelButton(250, 34, delegate { panelToggle.Checked = false; });
+            collapseButton.Text = "−";
+            panelToggle = Toggle(UiLabel.Panel, prefs.Hud, delegate(bool on) {
                 EndPlay(true);
                 int center = Left + Width / 2;
                 prefs.Hud = on;
@@ -116,15 +123,21 @@ namespace Duo
                 Left = center - Width / 2;
                 Clamp(); RememberPosition(); SetHint();
             });
-            Toggle("Animar mascote", prefs.Animate, delegate(bool on) { prefs.Animate = on; EndPlay(true); AnimationSpeed(); });
-            Toggle("Brincar de esconde-esconde", prefs.Playful, delegate(bool on) { prefs.Playful = on; EndPlay(true); });
-            menu.Items.Add("Brincar agora", null, delegate {
+            Toggle(UiLabel.Animate, prefs.Animate, delegate(bool on) { prefs.Animate = on; EndPlay(true); AnimationSpeed(); });
+            Toggle(UiLabel.Playful, prefs.Playful, delegate(bool on) { prefs.Playful = on; EndPlay(true); });
+            AddCommand(UiLabel.Play, delegate {
                 if (prefs.Hud) panelToggle.Checked = false;
                 Reveal();
-                if (prefs.Playful && prefs.Animate && !pause.Checked) nextPlay = DateTime.UtcNow.AddSeconds(2);
-                else tray.ShowBalloonTip(3000, "DUO", "Ative a animação e o esconde-esconde e retome a coleta para brincar.", ToolTipIcon.Info);
+                if (prefs.Playful && prefs.Animate && !pause.Checked)
+                {
+                    menu.Close();
+                    EndPlay(true);
+                    manualPlay = true;
+                    AdvancePlay(DateTime.UtcNow);
+                }
+                else tray.ShowBalloonTip(3000, "DUO", ui[UiLabel.PlayHint], ToolTipIcon.Info);
             });
-            Toggle("Sempre à frente", prefs.Pin, delegate(bool on) { prefs.Pin = on; TopMost = on; });
+            Toggle(UiLabel.Pin, prefs.Pin, delegate(bool on) { prefs.Pin = on; TopMost = on; });
             pause.CheckOnClick = true; pause.CheckedChanged += delegate
             {
                 EndPlay(true);
@@ -132,8 +145,17 @@ namespace Duo
                 AnimationSpeed(); Invalidate();
             };
             menu.Items.Add(pause);
+            for (int i = 0; i < UiText.Codes.Length; i++)
+            {
+                string code = UiText.Codes[i];
+                var choice = new ToolStripMenuItem(UiText.Names[i]) { Tag = code };
+                choice.Click += delegate { prefs.Language = code; ui = new UiText(code); ApplyLanguage(); Save(); };
+                languages.DropDownItems.Add(choice);
+            }
+            menu.Items.Add(languages);
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Sair do DUO", null, delegate { Close(); });
+            AddCommand(UiLabel.Quit, delegate { Close(); });
+            ApplyLanguage();
             ContextMenuStrip = menu;
             LayoutPet(); TopMost = prefs.Pin;
             var desktop = Screen.PrimaryScreen.WorkingArea;
@@ -145,7 +167,10 @@ namespace Duo
             Shown += delegate { LayoutPet(); Clamp(); Schedule(1); AnimationSpeed(); };
             VisibleChanged += delegate { EndPlay(true); AnimationSpeed(); };
             menu.Opening += delegate { EndPlay(false); };
-            MouseEnter += delegate { EndPlay(false); SetHint(); };
+            MouseEnter += delegate {
+                if (!manualPlay && (playStep == 0 || System.Windows.Forms.Cursor.Position != playPointer)) EndPlay(false);
+                SetHint();
+            };
             MouseDown += delegate(object sender, MouseEventArgs e) {
                 if (e.Button != MouseButtons.Left) return;
                 EndPlay(false); pressed = true; dragging = false; pressScreen = PointToScreen(e.Location); origin = Location; Capture = true;
@@ -177,13 +202,31 @@ namespace Duo
                 if (e.KeyCode == Keys.Apps || e.KeyCode == Keys.F10) menu.Show(this, new Point(Width/2, 40));
             };
         }
-        Button PanelButton(string label, string name, int left, int width, EventHandler click)
+        void AddCommand(UiLabel label, EventHandler click)
         {
-            var button = new Button { Text = label, AccessibleName = name, FlatStyle = FlatStyle.Flat,
+            menu.Items.Add(new ToolStripMenuItem(ui[label], null, click) { Tag = label });
+        }
+        void ApplyLanguage()
+        {
+            Text = ui[UiLabel.Title];
+            foreach (ToolStripItem item in menu.Items)
+                if (item.Tag is UiLabel) item.Text = ui[(UiLabel)item.Tag];
+            foreach (ToolStripMenuItem choice in languages.DropDownItems)
+                choice.Checked = (string)choice.Tag == ui.Culture.Name;
+            optionsButton.Text = ui[UiLabel.Options];
+            optionsButton.AccessibleName = ui[UiLabel.Settings];
+            collapseButton.AccessibleName = ui[UiLabel.Collapse];
+            help.SetToolTip(optionsButton, optionsButton.AccessibleName);
+            help.SetToolTip(collapseButton, collapseButton.AccessibleName);
+            RefreshStatusText(); Invalidate();
+        }
+        Button PanelButton(int left, int width, EventHandler click)
+        {
+            var button = new Button { FlatStyle = FlatStyle.Flat,
                 Bounds = new Rectangle(left, 92, width, 23), BackColor = Panel, ForeColor = Bright, Font = small };
             button.FlatAppearance.BorderColor = Color.FromArgb(70, 91, 90);
             button.Click += click;
-            Controls.Add(button); help.SetToolTip(button, name);
+            Controls.Add(button);
             return button;
         }
         void RememberPosition() { prefs.X = Left; prefs.Y = Top; }
@@ -192,6 +235,7 @@ namespace Duo
             bool playing = playStep > 0;
             if (playStep > 0 && goHome) Location = playHome;
             playStep = 0;
+            manualPlay = false;
             if (playing && !closed) AnimationSpeed();
             nextPlay = DateTime.UtcNow.AddSeconds(45);
             if (!closed) Invalidate();
@@ -201,9 +245,10 @@ namespace Duo
             if (prefs.Hud || !prefs.Playful || !prefs.Animate || pause.Checked || pressed || menu.Visible || !Visible) return;
             if (playStep == 0)
             {
-                if (now < nextPlay || Bounds.Contains(System.Windows.Forms.Cursor.Position)) return;
+                if (!manualPlay && (now < nextPlay || Bounds.Contains(System.Windows.Forms.Cursor.Position))) return;
                 var area = Screen.FromControl(this).WorkingArea;
                 playHome = Location;
+                playPointer = System.Windows.Forms.Cursor.Position;
                 int right = Math.Max(0, area.Right - Right), left = Math.Max(0, Left - area.Left);
                 if (nextDirection > 0 && right < 48) nextDirection = -1;
                 else if (nextDirection < 0 && left < 48) nextDirection = 1;
@@ -211,18 +256,45 @@ namespace Duo
                 nextDirection *= -1;
             }
             playStep++;
-            if (playStep >= 26) { EndPlay(true); AnimationSpeed(); return; }
-            int distance = Math.Min(8, Math.Min(playStep, 26 - playStep));
-            Location = new Point(playHome.X + playTravel * distance / 8, playHome.Y);
-            if (animation.Interval != 120) animation.Interval = 120;
+            if (playStep < ExitFrame)
+                Location = new Point(playHome.X + playTravel * Math.Min(8, playStep) / 8, playHome.Y);
+            else if (playStep == ExitFrame)
+            {
+                portalExit = ChooseExit(Screen.FromControl(this).WorkingArea, Size, Location);
+                Location = portalExit;
+                double dx = playHome.X - portalExit.X, dy = playHome.Y - portalExit.Y;
+                runSteps = Math.Max(12, Math.Min(110, (int)Math.Ceiling(Math.Sqrt(dx*dx + dy*dy) / 28)));
+            }
+            else if (playStep >= RunFrame)
+            {
+                int step = playStep - RunFrame + 1;
+                if (step >= runSteps) { EndPlay(true); return; }
+                Location = new Point(portalExit.X + (playHome.X - portalExit.X) * step / runSteps,
+                    portalExit.Y + (playHome.Y - portalExit.Y) * step / runSteps);
+            }
+            animation.Interval = playStep >= RunFrame ? 40 : 120;
+        }
+        Point ChooseExit(Rectangle area, Size size, Point entrance)
+        {
+            int width = Math.Max(0, area.Width - size.Width), height = Math.Max(0, area.Height - size.Height);
+            int minDistance = Math.Max(width, height) / 3;
+            for (int attempt = 0; attempt < 12; attempt++)
+            {
+                var candidate = new Point(area.Left + random.Next(width + 1), area.Top + random.Next(height + 1));
+                if (Math.Max(Math.Abs(candidate.X - entrance.X), Math.Abs(candidate.Y - entrance.Y)) >= minDistance &&
+                    Math.Max(Math.Abs(candidate.X - playHome.X), Math.Abs(candidate.Y - playHome.Y)) >= minDistance &&
+                    !new Rectangle(candidate, size).Contains(System.Windows.Forms.Cursor.Position)) return candidate;
+            }
+            return new Point(area.Left + (playHome.X - area.Left < width / 2 ? width : 0),
+                area.Top + (playHome.Y - area.Top < height / 2 ? height : 0));
         }
         void Save()
         {
-            if (!prefs.Save(preferencesFile)) tray.ShowBalloonTip(3000, "DUO", "A preferência vale nesta sessão. Confira o acesso à pasta local do aplicativo para salvá-la.", ToolTipIcon.Info);
+            if (!prefs.Save(preferencesFile)) tray.ShowBalloonTip(3000, "DUO", ui[UiLabel.SaveError], ToolTipIcon.Info);
         }
-        ToolStripMenuItem Toggle(string label, bool initial, Action<bool> change)
+        ToolStripMenuItem Toggle(UiLabel label, bool initial, Action<bool> change)
         {
-            var item = new ToolStripMenuItem(label) { Checked = initial, CheckOnClick = true };
+            var item = new ToolStripMenuItem(ui[label]) { Tag = label, Checked = initial, CheckOnClick = true };
             item.CheckedChanged += delegate { change(item.Checked); Save(); Invalidate(); };
             menu.Items.Add(item);
             return item;
@@ -242,7 +314,8 @@ namespace Duo
         {
             animation.Stop();
             if (!Visible || closed || !prefs.Animate || pause.Checked) return;
-            animation.Interval = playStep > 0 ? 120 : c.Working(DateTime.UtcNow) || x.Working(DateTime.UtcNow) ? 160 : 430;
+            animation.Interval = playStep >= RunFrame ? 40 : playStep > 0 ? 120 :
+                c.Working(DateTime.UtcNow) || x.Working(DateTime.UtcNow) ? 160 : 430;
             animation.Start();
         }
         void Schedule(int ms) { if (closed || pause.Checked) return; polling.Interval = ms; polling.Start(); }
@@ -256,12 +329,10 @@ namespace Duo
                 var values = await Task.WhenAll(Task.Run(() => PollSafely(cf,now)), Task.Run(() => PollSafely(xf,now)));
                 if (closed || pause.Checked) return;
                 c = values[0]; x = values[1]; ready = true;
-                SetHint();
+                RefreshStatusText();
                 bool live = c.Working(now) || x.Working(now);
                 idleSeconds = live ? 2 : Math.Min(60, idleSeconds * 2);
                 AnimationSpeed(); Invalidate();
-                AccessibleName = "DUO. Claude " + Summary(c, true) + ". Codex " + Summary(x, false);
-                tray.Text = "DUO · Claude " + Quota(c.Short) + " · Codex " + Quota(x.Short);
             }
             finally
             {
@@ -269,22 +340,27 @@ namespace Duo
                 Schedule(c.Partial || x.Partial ? 400 : (Visible ? idleSeconds : Math.Max(15, idleSeconds)) * 1000);
             }
         }
-        static string ResetHint(string label, Window window)
+        void RefreshStatusText()
         {
-            return label + (window == null ? " · sem captura válida" :
-                " · renova em " + window.End.ToLocalTime().ToString("dd/MM HH:mm"));
+            SetHint();
+            AccessibleName = "DUO. Claude " + Summary(c, true) + ". Codex " + Summary(x, false);
+            tray.Text = ready ? "DUO · Claude " + Quota(c.Short) + " · Codex " + Quota(x.Short) : ui[UiLabel.TrayHint];
+        }
+        string ResetHint(UiLabel label, Window window)
+        {
+            return ui[label] + " · " + (window == null ? ui[UiLabel.NoQuota] :
+                ui.Format(UiLabel.Reset, window.End.ToLocalTime().ToString("g", ui.Culture)));
         }
         void SetHint()
         {
-            string message = "Claude · " + Summary(c, true) + "  |  5h " + Quota(c.Short) + "  7d " + Quota(c.Week) +
-                "\nCodex · " + Summary(x, false) + "  |  5h " + Quota(x.Short) + "  7d " + Quota(x.Week) +
-                "\nClique para alternar o painel. Arraste para mover.";
+            string message = "Claude · " + Summary(c, true) + "  |  " + QuotaHint(c) +
+                "\nCodex · " + Summary(x, false) + "  |  " + QuotaHint(x) + "\n" + ui[UiLabel.Gesture];
             if (prefs.Hud && hoverRow > 0)
             {
                 var r = hoverRow == 1 ? c : x;
-                message = (hoverRow == 1 ? "Claude · projetos locais" : "Codex · sessões locais") +
-                    "\n" + ResetHint("5 horas",r.Short) + "\n" + ResetHint("7 dias",r.Week);
-                if (r.Activity != DateTime.MinValue) message += "\nÚltimo uso registrado às " + r.Activity.ToLocalTime().ToString("dd/MM HH:mm");
+                message = ui[hoverRow == 1 ? UiLabel.Projects : UiLabel.Sessions] +
+                    "\n" + ResetHint(UiLabel.Hours,r.Short) + "\n" + ResetHint(UiLabel.Days,r.Week);
+                if (r.Activity != DateTime.MinValue) message += "\n" + ui.Format(UiLabel.LastUse, r.Activity.ToLocalTime().ToString("g",ui.Culture));
             }
             if (help.GetToolTip(this) != message) help.SetToolTip(this,message);
         }
@@ -298,15 +374,16 @@ namespace Duo
                 return new Reading { Fault = true };
             }
         }
-        static string Quota(Window w) { return w == null ? "—" : w.Used.ToString("0.#") + "%"; }
+        string QuotaHint(Reading r) { return ui[UiLabel.Hours] + " " + Quota(r.Short) + "  " + ui[UiLabel.Days] + " " + Quota(r.Week); }
+        string Quota(Window w) { return w == null ? "—" : w.Used.ToString("0.#",ui.Culture) + "%"; }
         string Summary(Reading r, bool claude)
         {
-            if (!ready) return "Lendo registros…";
-            string tokens = r.Tokens.HasValue ? r.Tokens.Value.ToString("N0", CultureInfo.GetCultureInfo("pt-BR")) + " tokens" : null;
-            if (r.Fault) return "Leitura parcial · confira o acesso";
-            if (r.Partial) return "Atualizando histórico…";
-            if (tokens != null) return tokens + (claude ? " nas últimas 5h" : " no último uso");
-            return r.Missing ? "Sem pasta de sessões" : (claude ? "Sem registros nas últimas 5h" : "Sem amostra recente");
+            if (!ready) return ui[UiLabel.Loading];
+            if (r.Fault) return ui[UiLabel.Fault];
+            if (r.Partial) return ui[UiLabel.Index];
+            if (r.Tokens.HasValue) return ui.Format(claude ? UiLabel.ClaudeTokens : UiLabel.CodexTokens,
+                r.Tokens.Value.ToString("N0",ui.Culture));
+            return ui[r.Missing ? UiLabel.Missing : claude ? UiLabel.NoClaude : UiLabel.NoCodex];
         }
         static void Label(Graphics g, string text, Font font, Color color, Rectangle rect, bool right)
         {
@@ -324,10 +401,21 @@ namespace Duo
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e); var g = e.Graphics; var now = DateTime.UtcNow;
-            int depth = Math.Max(0, Math.Min(6, Math.Min(playStep - 8, 20 - playStep))) * 13;
-            int hop = playStep > 0 && depth == 0 && playStep % 4 < 2 ? -3 : 0;
+            int depth = Math.Max(0, Math.Min(6, Math.Min(playStep - 8, RunFrame - playStep))) * 14;
+            bool running = playStep >= RunFrame;
+            int hop = playStep > 0 && depth == 0 && playStep % 4 < 2 ? (running ? -5 : -3) : 0;
             int spriteX = (Width - 96)/2;
+            if (running)
+            {
+                int dust = playHome.X >= portalExit.X ? 5 : Width - 21;
+                int lift = playStep % 4 * 2;
+                g.FillRectangle(Brushes.DarkSlateGray, dust, 75 - lift, 12, 3);
+                g.FillRectangle(Brushes.Aquamarine, dust + 4, 79 - lift, 5, 2);
+            }
+            var spriteState = g.Save();
+            if (depth > 0) g.SetClip(new Rectangle(0,0,Width,81), System.Drawing.Drawing2D.CombineMode.Intersect);
             Alien.Draw(g, spriteX, depth + hop, 3, prefs.Animate ? frame : 0, c, x, now, pause.Checked);
+            g.Restore(spriteState);
             if (depth > 0)
             {
                 g.FillRectangle(Brushes.DarkSlateGray, spriteX + 15, 81, 66, 6);
@@ -339,12 +427,12 @@ namespace Duo
                 g.FillRectangle(panel, 4,88,Width-8,144); g.FillRectangle(panel,0,92,Width,136);
             }
             Label(g, "D U O", head, Bright, new Rectangle(13,92,70,23), false);
-            Label(g, pause.Checked ? "PAUSADO" : "USO LOCAL", small, Muted, new Rectangle(74,92,105,23), false);
+            Label(g, ui[pause.Checked ? UiLabel.Paused : UiLabel.Local], small, Muted, new Rectangle(74,92,94,23), false);
             using (var pen = new Pen(Color.FromArgb(61,76,79)))
             { g.DrawLine(pen,12,118,Width-13,118); g.DrawLine(pen,21,176,Width-18,176); }
-            Label(g,"Cota usada",small,Muted,new Rectangle(21,120,108,16),false);
-            Label(g,"5 horas",small,Muted,new Rectangle(140,120,63,16),true);
-            Label(g,"7 dias",small,Muted,new Rectangle(215,120,63,16),true);
+            Label(g,ui[UiLabel.QuotaUsed],small,Muted,new Rectangle(21,120,108,16),false);
+            Label(g,ui[UiLabel.Hours],small,Muted,new Rectangle(140,120,63,16),true);
+            Label(g,ui[UiLabel.Days],small,Muted,new Rectangle(215,120,63,16),true);
             Row(g,136,"Claude",Alien.Orange,c,true); Row(g,181,"Codex",Alien.Green,x,false);
         }
         protected override void OnFormClosed(FormClosedEventArgs e)

@@ -1,0 +1,104 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace Duo
+{
+    internal enum UiLabel
+    {
+        Title,
+        TrayHint,
+        Show,
+        Hide,
+        Options,
+        Settings,
+        Collapse,
+        Panel,
+        Animate,
+        Playful,
+        Play,
+        PlayHint,
+        Pin,
+        Pause,
+        Quit,
+        Language,
+        SaveError,
+        NoQuota,
+        Reset,
+        Gesture,
+        Projects,
+        Sessions,
+        LastUse,
+        Hours,
+        Days,
+        Loading,
+        Fault,
+        Index,
+        ClaudeTokens,
+        CodexTokens,
+        Missing,
+        NoClaude,
+        NoCodex,
+        Paused,
+        Local,
+        QuotaUsed
+    }
+
+    internal sealed class UiText
+    {
+        internal static readonly string[] Codes = { "pt-BR", "en-US", "zh-CN", "ru-RU" };
+        internal static readonly string[] Names = { "Português (Brasil)", "English", "简体中文", "Русский" };
+        // Columns follow Codes so each phrase can be reviewed across languages.
+        static readonly Dictionary<UiLabel, string[]> Phrases = new Dictionary<UiLabel, string[]> {
+            { UiLabel.Title, new[] { "DUO — Alien de código", "DUO — Code alien", "DUO — 代码外星人", "DUO — Инопланетный кодер" } },
+            { UiLabel.TrayHint, new[] { "DUO · Clique direito para opções", "DUO · Right-click for options", "DUO · 右键打开选项", "DUO · Щёлкните правой кнопкой для настройки" } },
+            { UiLabel.Show, new[] { "Mostrar mascote", "Show mascot", "显示吉祥物", "Показать маскота" } },
+            { UiLabel.Hide, new[] { "Recolher à bandeja", "Hide in tray", "收起到托盘", "Свернуть в трей" } },
+            { UiLabel.Options, new[] { "Opções", "Options", "选项", "Опции" } },
+            { UiLabel.Settings, new[] { "Configurações", "Settings", "设置", "Настройки" } },
+            { UiLabel.Collapse, new[] { "Recolher painel", "Collapse panel", "收起面板", "Свернуть панель" } },
+            { UiLabel.Panel, new[] { "Exibir painel", "Show panel", "显示面板", "Показать панель" } },
+            { UiLabel.Animate, new[] { "Animar mascote", "Animate mascot", "启用动画", "Анимация маскота" } },
+            { UiLabel.Playful, new[] { "Brincar de esconde-esconde", "Play hide-and-seek", "玩捉迷藏", "Играть в прятки" } },
+            { UiLabel.Play, new[] { "Brincar agora", "Play now", "马上玩", "Играть сейчас" } },
+            { UiLabel.PlayHint, new[] { "Ative a animação e o esconde-esconde e retome a coleta para brincar.", "Enable animation and hide-and-seek, then resume monitoring to play.", "请开启动画和捉迷藏，并恢复监测。", "Включите анимацию и прятки и возобновите сбор данных, чтобы начать игру." } },
+            { UiLabel.Pin, new[] { "Sempre à frente", "Always on top", "总在最前", "Поверх всех окон" } },
+            { UiLabel.Pause, new[] { "Pausar coleta", "Pause monitoring", "暂停监测", "Приостановить сбор данных" } },
+            { UiLabel.Quit, new[] { "Sair do DUO", "Quit DUO", "退出 DUO", "Выйти из DUO" } },
+            { UiLabel.Language, new[] { "Idioma", "Language", "语言", "Язык" } },
+            { UiLabel.SaveError, new[] { "A preferência vale nesta sessão. Confira o acesso à pasta local do aplicativo para salvá-la.", "This setting applies for this session. Check write access to the app’s local folder to save it.", "设置已在本次会话生效。请检查应用本地文件夹的写入权限以保存设置。", "Настройка действует до выхода. Для сохранения проверьте права записи в локальную папку приложения." } },
+            { UiLabel.NoQuota, new[] { "sem captura válida", "no valid reading", "暂无有效数据", "нет свежих данных" } },
+            { UiLabel.Reset, new[] { "renova em {0}", "resets {0}", "重置时间 {0}", "сброс {0}" } },
+            { UiLabel.Gesture, new[] { "Clique para alternar o painel. Arraste para mover.", "Click to toggle the panel. Drag to move.", "单击可展开或收起面板，拖动可移动。", "Щелчок открывает или закрывает панель. Перетащите маскота для перемещения." } },
+            { UiLabel.Projects, new[] { "Claude · projetos locais", "Claude · local projects", "Claude · 本地项目", "Claude · локальные проекты" } },
+            { UiLabel.Sessions, new[] { "Codex · sessões locais", "Codex · local sessions", "Codex · 本地会话", "Codex · локальные сеансы" } },
+            { UiLabel.LastUse, new[] { "Último uso registrado em {0}", "Last usage recorded at {0}", "上次使用时间 {0}", "Последняя активность: {0}" } },
+            { UiLabel.Hours, new[] { "5 horas", "5 hours", "5 小时", "5 часов" } },
+            { UiLabel.Days, new[] { "7 dias", "7 days", "7 天", "7 дней" } },
+            { UiLabel.Loading, new[] { "Lendo registros…", "Reading logs…", "正在读取记录…", "Чтение журналов…" } },
+            { UiLabel.Fault, new[] { "Leitura parcial · confira o acesso", "Partial read · check access", "读取不完整，请检查权限", "Неполные данные · проверьте доступ" } },
+            { UiLabel.Index, new[] { "Atualizando histórico…", "Updating history…", "正在更新历史记录…", "Обновление истории…" } },
+            { UiLabel.ClaudeTokens, new[] { "{0} tokens nas últimas 5h", "{0} tokens in the last 5h", "近 5 小时：{0} 个词元", "Токены за 5 ч: {0}" } },
+            { UiLabel.CodexTokens, new[] { "{0} tokens no último uso", "{0} tokens in the latest usage event", "上次使用：{0} 个词元", "Токены за последнее обращение: {0}" } },
+            { UiLabel.Missing, new[] { "Sem pasta de sessões", "Session folder missing", "找不到会话文件夹", "Нет папки сеансов" } },
+            { UiLabel.NoClaude, new[] { "Sem registros nas últimas 5h", "No records in the last 5h", "近 5 小时暂无记录", "Нет записей за 5 ч" } },
+            { UiLabel.NoCodex, new[] { "Sem amostra recente", "No recent reading", "暂无近期记录", "Нет свежих данных" } },
+            { UiLabel.Paused, new[] { "PAUSADO", "PAUSED", "已暂停", "ПАУЗА" } },
+            { UiLabel.Local, new[] { "USO LOCAL", "LOCAL USAGE", "本地用量", "ЛОКАЛЬНО" } },
+            { UiLabel.QuotaUsed, new[] { "Cota usada", "Quota used", "已用配额", "Расход квоты" } },
+        };
+
+        readonly int index;
+        internal readonly CultureInfo Culture;
+        internal UiText(string code)
+        {
+            index = Math.Max(0, Array.IndexOf(Codes, code));
+            Culture = CultureInfo.GetCultureInfo(Codes[index]);
+        }
+        internal string this[UiLabel key] { get { return Phrases[key][index]; } }
+        internal string Format(UiLabel key, object value)
+        {
+            return string.Format(Culture, this[key], value);
+        }
+    }
+}
