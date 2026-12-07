@@ -4,6 +4,8 @@
 
 ## Edição publicada em 7 de dezembro de 2026
 
+A edição com reações de atividade passou em **106 verificações** na estação com dois monitores. Arquivos sintéticos exercitaram entrada de mensagens, retornos de ferramentas, sessões simultâneas, conclusão, cancelamento e expiração. Um teste de ponta a ponta criou um arquivo de sessão do Codex com o mascote em repouso e observou **Recebendo → Processando → Em repouso** na janela. A renderização cobriu as nove combinações de mascote e estado. Os exemplos animados dos guias usam essas amostras sintéticas.
+
 Com os movimentos individuais dos três mascotes, a suíte passou em **79 verificações** na estação com dois monitores. Em cada monitor, o teste conferiu a mesma janela durante o movimento, o desaparecimento, a posição de saída e o retorno ao ponto exato de origem. Para Byte, também conferiu o alinhamento vertical e as marcas de garras. A nave, a lente intensificada e o gato deslizando foram renderizados e inspecionados. O teste confirmou os três ícones, a seleção salva e o robô DUO como padrão. A instalação e a reinstalação por usuário foram executadas no Windows PowerShell, com verificação do destino do atalho no menu Iniciar.
 
 Na sessão interativa, uma segunda abertura do DUO terminou com código zero. Em 55 segundos de amostragem, a contagem máxima foi de uma janela de mascote, com o mesmo identificador. As prévias antigas exibiam janelas WinForms de teste junto com o DUO real, uma explicação possível para avistamentos anteriores. Agora a suíte de prévias desenha e interage em uma área de trabalho Windows separada, sem trocar a área visível do usuário.

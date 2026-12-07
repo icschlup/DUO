@@ -4,6 +4,8 @@
 
 ## Published build, December 7, 2026
 
+The activity-reaction build passed **106 checks** on the dual-monitor workstation. Synthetic session files exercised new input, tool results, overlapping sessions, completion, cancellation and expiry. An end-to-end fixture created a new Codex session file while the mascot was idle and observed **Receiving → Processing → Idle** in the window. Rendering checks covered all nine mascot/state combinations. The animated examples in the user guides use these synthetic fixtures.
+
 The build with three distinct play sequences passed **79 checks** on the dual-monitor workstation. On each display the test checked the same window throughout the movement, disappearance, reappearance and return to the exact starting point. For Byte it also checked vertical alignment and claw marks. The piloted saucer, brighter HAL lens and sliding cat were rendered and inspected. Tests also checked the three icons, saved selection and the original DUO robot as the default. Installation and reinstallation ran in Windows PowerShell, with the Start menu shortcut target verified.
 
 On the interactive desktop a second launch exited successfully. During 55 seconds of sampling, at most one mascot window was visible and its handle stayed the same. Earlier GUI preview tests displayed additional WinForms windows alongside the live app, a possible explanation for earlier sightings. Previews now run on a separate Windows desktop without switching the user's visible desktop.
