@@ -1,0 +1,357 @@
+using System;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using System.Web.Script.Serialization;
+
+namespace Duo
+{
+    internal sealed class Preferences
+    {
+        public bool Hud { get; set; }
+        public bool Animate { get; set; }
+        public bool Playful { get; set; }
+        public bool Pin { get; set; }
+        public int X { get; set; }
+        public int Y { get; set; }
+        public Preferences() { Playful = true; Animate = true; Pin = true; X = Int32.MinValue; Y = Int32.MinValue; }
+        internal static string FileName { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DuoAlien", "preferences.json"); } }
+        internal static Preferences Load(string path = null)
+        {
+            path = path ?? FileName;
+            try
+            {
+                if (File.Exists(path) && new FileInfo(path).Length < 4096)
+                {
+                    var json = new JavaScriptSerializer();
+                    string content = File.ReadAllText(path);
+                    var saved = json.Deserialize<Preferences>(content) ?? new Preferences();
+                    if (saved.Hud && Fields.Get(json.DeserializeObject(content), "Playful") == null)
+                    {
+                        saved.Hud = false;
+                        if (saved.X != Int32.MinValue) saved.X += 94;
+                    }
+                    return saved;
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            catch (ArgumentException) { }
+            catch (InvalidOperationException) { }
+            return new Preferences();
+        }
+        internal bool Save(string path = null)
+        {
+            string target = path ?? FileName, tmp = target + ".tmp";
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(target));
+                File.WriteAllText(tmp, new JavaScriptSerializer().Serialize(this));
+                if (File.Exists(target)) File.Replace(tmp, target, null); else File.Move(tmp, target);
+                return true;
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+    }
+
+    internal sealed class Desktop : Form
+    {
+        [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr icon);
+        readonly Preferences prefs;
+        readonly string preferencesFile;
+        readonly Feed cf, xf;
+        readonly NotifyIcon tray;
+        readonly Icon alienIcon;
+        readonly ContextMenuStrip menu = new ContextMenuStrip();
+        readonly ToolTip help = new ToolTip { AutoPopDelay = 15000 };
+        readonly ToolStripMenuItem pause = new ToolStripMenuItem("Pausar coleta");
+        readonly System.Windows.Forms.Timer polling = new System.Windows.Forms.Timer();
+        readonly System.Windows.Forms.Timer animation = new System.Windows.Forms.Timer();
+        readonly Font head = new Font("Segoe UI", 10, FontStyle.Bold);
+        readonly Font body = new Font("Segoe UI", 9);
+        readonly Font small = new Font("Segoe UI", 8);
+        readonly Font digits = new Font("Consolas", 10, FontStyle.Bold);
+        static readonly Color Key = Color.Magenta, Panel = Color.FromArgb(26, 35, 39),
+            Muted = Color.FromArgb(172, 190, 190), Bright = Color.FromArgb(239, 246, 241);
+        Reading c = new Reading(), x = new Reading();
+        bool busy, closed, ready, pressed, dragging;
+        Point pressScreen, origin, playHome;
+        readonly Button optionsButton, collapseButton;
+        readonly ToolStripMenuItem panelToggle;
+        int playStep, playTravel, nextDirection = 1;
+        DateTime nextPlay = DateTime.UtcNow.AddSeconds(45);
+        int frame, idleSeconds = 2;
+        int hoverRow = -1;
+        internal Desktop(Preferences preferences, Feed claude, Feed codex, string settingsPath = null)
+        {
+            prefs = preferences; cf = claude; xf = codex; preferencesFile = settingsPath;
+            Text = "DUO — Alien de código"; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false;
+            DoubleBuffered = true; KeyPreview = true; BackColor = Key; TransparencyKey = Key;
+            StartPosition = FormStartPosition.Manual; AutoScaleMode = AutoScaleMode.None;
+            using (Bitmap bmp = Alien.IconBitmap())
+            {
+                IntPtr h = bmp.GetHicon();
+                try { using (var borrowed = Icon.FromHandle(h)) alienIcon = (Icon)borrowed.Clone(); }
+                finally { DestroyIcon(h); }
+            }
+            Icon = alienIcon;
+            tray = new NotifyIcon { Icon = alienIcon, Text = "DUO · Abrir menu com o botão direito", ContextMenuStrip = menu, Visible = true };
+            tray.DoubleClick += delegate { Reveal(); };
+            menu.Items.Add("Mostrar mascote", null, delegate { Reveal(); });
+            menu.Items.Add("Recolher à bandeja", null, delegate { Hide(); });
+            menu.Items.Add(new ToolStripSeparator());
+            optionsButton = PanelButton("Opções", "Configurações", 170, 77, delegate { menu.Show(optionsButton, 0, optionsButton.Height); });
+            collapseButton = PanelButton("−", "Recolher painel", 250, 34, delegate { panelToggle.Checked = false; });
+            panelToggle = Toggle("Exibir painel", prefs.Hud, delegate(bool on) {
+                EndPlay(true);
+                int center = Left + Width / 2;
+                prefs.Hud = on;
+                LayoutPet();
+                Left = center - Width / 2;
+                Clamp(); RememberPosition(); SetHint();
+            });
+            Toggle("Animar mascote", prefs.Animate, delegate(bool on) { prefs.Animate = on; EndPlay(true); AnimationSpeed(); });
+            Toggle("Brincar de esconde-esconde", prefs.Playful, delegate(bool on) { prefs.Playful = on; EndPlay(true); });
+            menu.Items.Add("Brincar agora", null, delegate {
+                if (prefs.Hud) panelToggle.Checked = false;
+                Reveal();
+                if (prefs.Playful && prefs.Animate && !pause.Checked) nextPlay = DateTime.UtcNow.AddSeconds(2);
+                else tray.ShowBalloonTip(3000, "DUO", "Ative a animação e o esconde-esconde e retome a coleta para brincar.", ToolTipIcon.Info);
+            });
+            Toggle("Sempre à frente", prefs.Pin, delegate(bool on) { prefs.Pin = on; TopMost = on; });
+            pause.CheckOnClick = true; pause.CheckedChanged += delegate
+            {
+                EndPlay(true);
+                if (pause.Checked) polling.Stop(); else Schedule(1);
+                AnimationSpeed(); Invalidate();
+            };
+            menu.Items.Add(pause);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Sair do DUO", null, delegate { Close(); });
+            ContextMenuStrip = menu;
+            LayoutPet(); TopMost = prefs.Pin;
+            var desktop = Screen.PrimaryScreen.WorkingArea;
+            Location = new Point(desktop.Right - Width - 24, desktop.Bottom - Height - 24);
+            var saved = new Rectangle(new Point(prefs.X, prefs.Y), Size);
+            if (prefs.X != Int32.MinValue && Screen.AllScreens.Any(s => s.WorkingArea.Contains(saved))) Location = saved.Location;
+            polling.Tick += async delegate { polling.Stop(); await Collect(); };
+            animation.Tick += delegate { frame = (frame + 1) % 276; AdvancePlay(DateTime.UtcNow); Invalidate(new Rectangle(0, 0, Width, 88)); };
+            Shown += delegate { LayoutPet(); Clamp(); Schedule(1); AnimationSpeed(); };
+            VisibleChanged += delegate { EndPlay(true); AnimationSpeed(); };
+            menu.Opening += delegate { EndPlay(false); };
+            MouseEnter += delegate { EndPlay(false); SetHint(); };
+            MouseDown += delegate(object sender, MouseEventArgs e) {
+                if (e.Button != MouseButtons.Left) return;
+                EndPlay(false); pressed = true; dragging = false; pressScreen = PointToScreen(e.Location); origin = Location; Capture = true;
+            };
+            MouseMove += delegate(object sender, MouseEventArgs e) {
+                if (pressed)
+                {
+                    Point cursor = PointToScreen(e.Location);
+                    Size delta = new Size(cursor.X - pressScreen.X, cursor.Y - pressScreen.Y);
+                    if (Math.Abs(delta.Width) >= SystemInformation.DragSize.Width / 2 ||
+                        Math.Abs(delta.Height) >= SystemInformation.DragSize.Height / 2) dragging = true;
+                    if (dragging) Location = origin + delta;
+                    return;
+                }
+                int row = !prefs.Hud || e.Y < 134 ? 0 : e.Y < 180 ? 1 : 2;
+                if (row != hoverRow) { hoverRow = row; SetHint(); }
+            };
+            MouseUp += delegate(object sender, MouseEventArgs e) {
+                if (e.Button != MouseButtons.Left || !pressed) return;
+                bool moved = dragging;
+                pressed = dragging = false; Capture = false;
+                if (moved) { Clamp(); RememberPosition(); Save(); }
+                else if (e.Y < 88 && e.Clicks == 1) panelToggle.Checked = !prefs.Hud;
+            };
+            MouseCaptureChanged += delegate { if (!Capture) pressed = dragging = false; };
+            KeyDown += delegate(object sender, KeyEventArgs e) {
+                if (e.KeyCode == Keys.Escape) { if (prefs.Hud) panelToggle.Checked = false; else Hide(); }
+                if (e.KeyCode == Keys.Enter && ActiveControl == null) panelToggle.Checked = !prefs.Hud;
+                if (e.KeyCode == Keys.Apps || e.KeyCode == Keys.F10) menu.Show(this, new Point(Width/2, 40));
+            };
+        }
+        Button PanelButton(string label, string name, int left, int width, EventHandler click)
+        {
+            var button = new Button { Text = label, AccessibleName = name, FlatStyle = FlatStyle.Flat,
+                Bounds = new Rectangle(left, 92, width, 23), BackColor = Panel, ForeColor = Bright, Font = small };
+            button.FlatAppearance.BorderColor = Color.FromArgb(70, 91, 90);
+            button.Click += click;
+            Controls.Add(button); help.SetToolTip(button, name);
+            return button;
+        }
+        void RememberPosition() { prefs.X = Left; prefs.Y = Top; }
+        void EndPlay(bool goHome)
+        {
+            bool playing = playStep > 0;
+            if (playStep > 0 && goHome) Location = playHome;
+            playStep = 0;
+            if (playing && !closed) AnimationSpeed();
+            nextPlay = DateTime.UtcNow.AddSeconds(45);
+            if (!closed) Invalidate();
+        }
+        internal void AdvancePlay(DateTime now)
+        {
+            if (prefs.Hud || !prefs.Playful || !prefs.Animate || pause.Checked || pressed || menu.Visible || !Visible) return;
+            if (playStep == 0)
+            {
+                if (now < nextPlay || Bounds.Contains(System.Windows.Forms.Cursor.Position)) return;
+                var area = Screen.FromControl(this).WorkingArea;
+                playHome = Location;
+                int right = Math.Max(0, area.Right - Right), left = Math.Max(0, Left - area.Left);
+                if (nextDirection > 0 && right < 48) nextDirection = -1;
+                else if (nextDirection < 0 && left < 48) nextDirection = 1;
+                playTravel = nextDirection * Math.Min(72, nextDirection > 0 ? right : left);
+                nextDirection *= -1;
+            }
+            playStep++;
+            if (playStep >= 26) { EndPlay(true); AnimationSpeed(); return; }
+            int distance = Math.Min(8, Math.Min(playStep, 26 - playStep));
+            Location = new Point(playHome.X + playTravel * distance / 8, playHome.Y);
+            if (animation.Interval != 120) animation.Interval = 120;
+        }
+        void Save()
+        {
+            if (!prefs.Save(preferencesFile)) tray.ShowBalloonTip(3000, "DUO", "A preferência vale nesta sessão. Confira o acesso à pasta local do aplicativo para salvá-la.", ToolTipIcon.Info);
+        }
+        ToolStripMenuItem Toggle(string label, bool initial, Action<bool> change)
+        {
+            var item = new ToolStripMenuItem(label) { Checked = initial, CheckOnClick = true };
+            item.CheckedChanged += delegate { change(item.Checked); Save(); Invalidate(); };
+            menu.Items.Add(item);
+            return item;
+        }
+        internal void Reveal() { if (closed) return; Show(); Clamp(); Activate(); }
+        void Clamp()
+        {
+            var r = Screen.FromControl(this).WorkingArea;
+            Location = new Point(Math.Max(r.Left, Math.Min(Left, r.Right - Width)), Math.Max(r.Top, Math.Min(Top, r.Bottom - Height)));
+        }
+        void LayoutPet()
+        {
+            ClientSize = prefs.Hud ? new Size(296, 232) : new Size(108, 88);
+            optionsButton.Visible = collapseButton.Visible = prefs.Hud;
+        }
+        void AnimationSpeed()
+        {
+            animation.Stop();
+            if (!Visible || closed || !prefs.Animate || pause.Checked) return;
+            animation.Interval = playStep > 0 ? 120 : c.Working(DateTime.UtcNow) || x.Working(DateTime.UtcNow) ? 160 : 430;
+            animation.Start();
+        }
+        void Schedule(int ms) { if (closed || pause.Checked) return; polling.Interval = ms; polling.Start(); }
+        async Task Collect()
+        {
+            if (busy || closed || pause.Checked) return;
+            busy = true;
+            try
+            {
+                DateTime now = DateTime.UtcNow;
+                var values = await Task.WhenAll(Task.Run(() => PollSafely(cf,now)), Task.Run(() => PollSafely(xf,now)));
+                if (closed || pause.Checked) return;
+                c = values[0]; x = values[1]; ready = true;
+                SetHint();
+                bool live = c.Working(now) || x.Working(now);
+                idleSeconds = live ? 2 : Math.Min(60, idleSeconds * 2);
+                AnimationSpeed(); Invalidate();
+                AccessibleName = "DUO. Claude " + Summary(c, true) + ". Codex " + Summary(x, false);
+                tray.Text = "DUO · Claude " + Quota(c.Short) + " · Codex " + Quota(x.Short);
+            }
+            finally
+            {
+                busy = false;
+                Schedule(c.Partial || x.Partial ? 400 : (Visible ? idleSeconds : Math.Max(15, idleSeconds)) * 1000);
+            }
+        }
+        static string ResetHint(string label, Window window)
+        {
+            return label + (window == null ? " · sem captura válida" :
+                " · renova em " + window.End.ToLocalTime().ToString("dd/MM HH:mm"));
+        }
+        void SetHint()
+        {
+            string message = "Claude · " + Summary(c, true) + "  |  5h " + Quota(c.Short) + "  7d " + Quota(c.Week) +
+                "\nCodex · " + Summary(x, false) + "  |  5h " + Quota(x.Short) + "  7d " + Quota(x.Week) +
+                "\nClique para alternar o painel. Arraste para mover.";
+            if (prefs.Hud && hoverRow > 0)
+            {
+                var r = hoverRow == 1 ? c : x;
+                message = (hoverRow == 1 ? "Claude · projetos locais" : "Codex · sessões locais") +
+                    "\n" + ResetHint("5 horas",r.Short) + "\n" + ResetHint("7 dias",r.Week);
+                if (r.Activity != DateTime.MinValue) message += "\nÚltimo uso registrado às " + r.Activity.ToLocalTime().ToString("dd/MM HH:mm");
+            }
+            if (help.GetToolTip(this) != message) help.SetToolTip(this,message);
+        }
+        static Reading PollSafely(Feed feed, DateTime now)
+        {
+            try { return feed.Poll(now); }
+            catch (Exception e)
+            {
+                if (e is OutOfMemoryException || e is AccessViolationException) throw;
+                // Keep the other feed alive. Exception messages may contain private paths.
+                return new Reading { Fault = true };
+            }
+        }
+        static string Quota(Window w) { return w == null ? "—" : w.Used.ToString("0.#") + "%"; }
+        string Summary(Reading r, bool claude)
+        {
+            if (!ready) return "Lendo registros…";
+            string tokens = r.Tokens.HasValue ? r.Tokens.Value.ToString("N0", CultureInfo.GetCultureInfo("pt-BR")) + " tokens" : null;
+            if (r.Fault) return "Leitura parcial · confira o acesso";
+            if (r.Partial) return "Atualizando histórico…";
+            if (tokens != null) return tokens + (claude ? " nas últimas 5h" : " no último uso");
+            return r.Missing ? "Sem pasta de sessões" : (claude ? "Sem registros nas últimas 5h" : "Sem amostra recente");
+        }
+        static void Label(Graphics g, string text, Font font, Color color, Rectangle rect, bool right)
+        {
+            TextRenderer.DrawText(g, text, font, rect, color, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding |
+                TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | (right ? TextFormatFlags.Right : TextFormatFlags.Left));
+        }
+        void Row(Graphics g, int y, string name, Color color, Reading r, bool claude)
+        {
+            using (var accent = new SolidBrush(color)) g.FillRectangle(accent, 10, y + 5, 3, 32);
+            Label(g, name, head, color, new Rectangle(21,y,95,21), false);
+            Label(g, Quota(r.Short), digits, Bright, new Rectangle(139,y,64,21), true);
+            Label(g, Quota(r.Week), digits, Bright, new Rectangle(213,y,65,21), true);
+            Label(g, Summary(r, claude), body, Muted, new Rectangle(21,y+20,255,19), false);
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e); var g = e.Graphics; var now = DateTime.UtcNow;
+            int depth = Math.Max(0, Math.Min(6, Math.Min(playStep - 8, 20 - playStep))) * 13;
+            int hop = playStep > 0 && depth == 0 && playStep % 4 < 2 ? -3 : 0;
+            int spriteX = (Width - 96)/2;
+            Alien.Draw(g, spriteX, depth + hop, 3, prefs.Animate ? frame : 0, c, x, now, pause.Checked);
+            if (depth > 0)
+            {
+                g.FillRectangle(Brushes.DarkSlateGray, spriteX + 15, 81, 66, 6);
+                g.FillRectangle(Brushes.Aquamarine, spriteX + 24, 81, 48, 2);
+            }
+            if (!prefs.Hud) return;
+            using (var panel = new SolidBrush(Panel))
+            {
+                g.FillRectangle(panel, 4,88,Width-8,144); g.FillRectangle(panel,0,92,Width,136);
+            }
+            Label(g, "D U O", head, Bright, new Rectangle(13,92,70,23), false);
+            Label(g, pause.Checked ? "PAUSADO" : "USO LOCAL", small, Muted, new Rectangle(74,92,105,23), false);
+            using (var pen = new Pen(Color.FromArgb(61,76,79)))
+            { g.DrawLine(pen,12,118,Width-13,118); g.DrawLine(pen,21,176,Width-18,176); }
+            Label(g,"Cota usada",small,Muted,new Rectangle(21,120,108,16),false);
+            Label(g,"5 horas",small,Muted,new Rectangle(140,120,63,16),true);
+            Label(g,"7 dias",small,Muted,new Rectangle(215,120,63,16),true);
+            Row(g,136,"Claude",Alien.Orange,c,true); Row(g,181,"Codex",Alien.Green,x,false);
+        }
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            closed = true; polling.Dispose(); animation.Dispose(); tray.Visible = false; tray.Dispose();
+            menu.Dispose(); help.Dispose(); alienIcon.Dispose(); head.Dispose(); body.Dispose(); small.Dispose(); digits.Dispose();
+            base.OnFormClosed(e);
+        }
+    }
+}
