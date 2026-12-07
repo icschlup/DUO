@@ -41,19 +41,25 @@ Right-click the mascot or its tray icon and open **Mascot**. The sprite and tray
 
 Enable **Options → Animate mascot** to see what happens when Claude Code or Codex receives a request. The panel summarizes activity across both services. Hover over the mascot to see each provider separately.
 
-| Mascot | Idle | Receiving | Processing |
-| --- | --- | --- | --- |
-| **DUO** | A light scans the visor between the antennas. | An envelope arrives at the antenna on the provider's side. | The robot opens a terminal and types with alternating hands. |
-| **HAL 9000** | A glint moves across the lens. | The iris opens and its core lights up. | Light bars move across the speaker grille. |
-| **Byte** | The cat curls the tip of its tail and blinks slowly. | One ear perks up and an exclamation mark appears. | Its paws take turns tapping a lilac keyboard. |
+| Mascot | Idle | Receiving | Processing | Waiting for you |
+| --- | --- | --- | --- | --- |
+| **DUO** | A light scans the visor. | An envelope arrives at the antenna. | A two-row keyboard unfolds and the robot types with alternating hands. | Raises a hand beside a question bubble. |
+| **HAL 9000** | A glint moves across the lens. | The iris opens. | A pulse travels along connections between three layers of nodes. | The lens turns amber. |
+| **Byte** | Curls its tail and blinks slowly. | One ear perks up. | Its paws tap a lilac keyboard and individual keys light up. | Raises a paw and shows its pink pad. |
 
-![All three mascots while idle, receiving and processing](docs/reactions.gif)
+![The four activity states for DUO, HAL 9000 and Byte](docs/reactions.gif)
 
 **Receiving** lasts up to four seconds from the recorded event. Claude Code triggers it when a user message is submitted. Codex can trigger it on a message or the start of a turn, including an automatic turn. DUO reacts to local records. It does not monitor typing before submission.
 
 **Processing** indicates ongoing work. A tool result can keep a session active. When one session finishes or is cancelled, other sessions keep their own states. If the final event is missing, activity expires after ten minutes without a new signal. Automatic play waits until sessions are idle. To keep activity reactions only, leave **Animate mascot** on and turn off **Play hide-and-seek**.
 
 ### Controls
+
+**Waiting for you** takes priority while an explicit decision is pending. Claude Code records questions and plan approvals through `AskUserQuestion` and `ExitPlanMode`. DUO also recognizes structured Codex approval, permission and input requests when the client writes them to its session logs. A matching result, turn completion or a ten-minute timeout clears the request. Answer in the original client. Some clients show confirmations only in their own UI, outside the files DUO reads.
+
+**Quota reset time.** Hover over a hand or its percentage. The tooltip shows the provider, percentage used, **five-hour** or **seven-day** window and reset date and time in your local time zone. It uses the same reading as the hand, including 0%. When only a weekly reading is available, the tooltip shows the weekly reset.
+
+**Presentation mode per monitor** is enabled by default. When an app fills the mascot's monitor, DUO hides in the tray and restores its previous position when full screen ends. A presentation on the other display leaves DUO visible. A normal maximized window also leaves it visible. Choosing **Hide in tray** keeps the mascot hidden until you select **Show mascot**. Right-click the tray icon to turn presentation mode off.
 
 | Action | How it works |
 | --- | --- |

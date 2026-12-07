@@ -36,19 +36,25 @@ Clique com o botão direito no mascote ou no ícone da bandeja e abra **Mascote*
 
 Ative **Opções → Animar mascote** para ver o que acontece quando Claude Code ou Codex recebe um pedido. O painel resume a atividade dos dois serviços. Passe o ponteiro sobre o mascote para consultar cada um separadamente.
 
-| Mascote | Em repouso | Recebendo | Processando |
-| --- | --- | --- | --- |
-| **DUO** | Uma luz percorre o visor entre as antenas. | Um envelope chega pela antena do lado do serviço. | O robô abre um terminal e alterna as mãos ao digitar. |
-| **HAL 9000** | Um reflexo passeia pela lente. | A íris se abre e o núcleo se ilumina. | Barras de luz se movem na grade do alto-falante. |
-| **Byte** | A ponta da cauda se curva e o gato pisca devagar. | Ele levanta uma orelha e aparece uma exclamação. | As patas se alternam em um teclado lilás. |
+| Mascote | Em repouso | Recebendo | Processando | Aguardando você |
+| --- | --- | --- | --- | --- |
+| **DUO** | Uma luz percorre o visor. | Um envelope chega pela antena. | Abre um teclado com duas fileiras de teclas e alterna as mãos ao digitar. | Ergue a mão ao lado de um balão de pergunta. |
+| **HAL 9000** | Um reflexo passeia pela lente. | A íris se abre. | Um pulso percorre as conexões entre três camadas de nós. | A lente fica âmbar. |
+| **Byte** | Enrola a ponta da cauda e pisca devagar. | Levanta uma orelha. | As patas digitam em um teclado lilás e as teclas se iluminam. | Ergue uma pata com a almofadinha à mostra. |
 
-![Animação dos três mascotes em repouso, recebendo e processando](docs/reacoes.gif)
+![Os quatro estados de DUO, HAL 9000 e Byte](docs/reacoes.gif)
 
 **Recebendo** aparece por até quatro segundos a partir do evento registrado. No Claude Code, o gatilho é uma mensagem enviada pelo usuário. No Codex, pode ser uma mensagem ou o início de um turno, inclusive automático. O DUO só reage depois do registro local. Ele não acompanha a digitação antes do envio.
 
 **Processando** indica trabalho em andamento. O retorno de uma ferramenta pode manter uma sessão ativa. Quando uma sessão termina ou é cancelada, as demais continuam com seus próprios estados. Se faltar o evento de encerramento, a atividade expira após dez minutos sem novos sinais. As brincadeiras automáticas esperam pelo repouso. Para manter apenas as reações de atividade, deixe **Animar mascote** ligado e desmarque **Brincar de esconde-esconde**.
 
 ## Abrir no Windows
+
+**Aguardando você** tem prioridade enquanto houver uma decisão explícita pendente. No Claude Code, o DUO reconhece as ferramentas de pergunta e aprovação de plano (`AskUserQuestion` e `ExitPlanMode`). No Codex, reconhece pedidos estruturados de aprovação, permissão ou resposta quando o cliente os grava no histórico. A reação termina com o resultado correspondente, o encerramento do turno ou a expiração após dez minutos. Responda no próprio cliente. Algumas versões exibem uma confirmação somente na interface, fora dos arquivos que o DUO acompanha.
+
+**Prazo da cota.** Passe o mouse sobre a mão ou o percentual. A dica identifica o serviço, a porcentagem usada, a janela de **5 horas** ou **7 dias** e a data e hora local da renovação. Ela usa a mesma medição do número exibido, inclusive para 0%. Quando a única medição válida é semanal, a dica mostra o prazo semanal.
+
+**Modo apresentação por monitor.** Esta opção do menu vem ligada. Se um aplicativo ocupa a tela inteira no monitor do mascote, o DUO se recolhe à bandeja e reaparece na posição anterior ao sair da tela cheia. Uma apresentação no outro monitor deixa o mascote visível. Janelas comuns maximizadas mantêm o mascote na tela. Se você escolher **Recolher à bandeja**, ele continua recolhido até você chamar **Mostrar mascote**. Para desativar o modo, clique com o botão direito no ícone da bandeja.
 
 1. No pacote portátil, extraia os arquivos e abra **DUO.exe** pelo Explorador em um Windows com .NET Framework 4.8. Se você baixou o código-fonte do GitHub, execute **build.cmd** uma vez e abra **bin\DUO.exe**. O executável é portátil e pode ficar em uma pasta do usuário. Nenhum instalador, privilégio de administrador ou serviço é necessário.
 2. O DUO começa só com o alien. A antena laranja indica medição do Claude Code e a verde, do Codex. Cinza indica ausência de amostra ou coleta pausada. Um ponto claro sinaliza atividade nos últimos 90 segundos. Pare o ponteiro sobre o alien para ler os tokens e as cotas disponíveis.
