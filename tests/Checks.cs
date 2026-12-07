@@ -47,6 +47,14 @@ namespace Duo
             Check(!migrated.Hud && migrated.Playful && !migrated.Pin && !migrated.Animate &&
                 migrated.X == 104 && migrated.Y == 30,"migração do painel antigo preserva centro e escolhas");
             var now = DateTime.UtcNow;
+            var hand = new Reading { Captured = now, Tokens = 850 };
+            Check(Desktop.HandQuota(hand,now) == null,"tokens sem cota deixam a mão vazia");
+            hand.Week = new Window { Used = 88.5, End = now.AddDays(1) };
+            Check(Desktop.HandQuota(hand,now) == hand.Week,"mão usa a semana quando disponível sozinha");
+            hand.Short = new Window { Used = 0, End = now.AddMinutes(1) };
+            Check(Desktop.HandQuota(hand,now) == hand.Short,"zero na janela curta tem prioridade");
+            Check(Desktop.HandQuota(hand,now.AddMinutes(2)) == hand.Week,"renovação da janela curta deixa a semanal");
+            Check(Desktop.HandQuota(hand,now.AddMinutes(11)) == null,"captura antiga deixa a mão vazia");
             string cDir = Directory.CreateDirectory(Path.Combine(root,"projects")).FullName;
             string xDir = Directory.CreateDirectory(Path.Combine(root,"sessions")).FullName;
             string cPath = Path.Combine(cDir,"one.jsonl"), xPath = Path.Combine(xDir,"one.jsonl");
@@ -110,6 +118,26 @@ namespace Duo
                     bytes,f.BytesRead-bytes,warm.ElapsedMilliseconds);
             }
         }
+        static void CheckOneHand(Feed left, Feed right, bool expectLeft, string settingsPath)
+        {
+            using (var pet = new Desktop(new Preferences { Animate = false },left,right,settingsPath))
+            {
+                pet.Show();
+                var timeout = Stopwatch.StartNew();
+                while (pet.AccessibleName.Contains("Lendo registros") && timeout.ElapsedMilliseconds < 5000)
+                { Application.DoEvents(); Thread.Sleep(15); }
+                using (var bitmap = new Bitmap(pet.Width,pet.Height))
+                {
+                    pet.DrawToBitmap(bitmap,new Rectangle(Point.Empty,pet.Size));
+                    // Both strips are outside the sprite. A dash or an empty badge also leaves ink here.
+                    Func<int,bool> painted = start => Enumerable.Range(start,Desktop.HandMargin)
+                        .Any(px => Enumerable.Range(64,18).Any(py => bitmap.GetPixel(px,py).ToArgb() != Color.Magenta.ToArgb()));
+                    Check(painted(0) == expectLeft && painted(pet.Width - Desktop.HandMargin) == !expectLeft,
+                        expectLeft ? "somente a mão esquerda é desenhada" : "somente a mão direita é desenhada");
+                }
+                pet.Close();
+            }
+        }
         static void Preview(string root, string target)
         {
             var now = DateTime.UtcNow;
@@ -124,19 +152,23 @@ namespace Duo
             var cf = new Feed(true,dir,status);
             var xf = new Feed(false,codes,null);
             string settingsPath = Path.Combine(root,"ui.json");
+            var empty = new Feed(true,Path.Combine(root,"absent"),null);
+            CheckOneHand(cf,empty,true,settingsPath);
+            CheckOneHand(empty,xf,false,settingsPath);
             using (var f = new Desktop(new Preferences(),cf,xf,settingsPath))
             {
                 f.Show(); var wait = Stopwatch.StartNew();
                 while (wait.ElapsedMilliseconds < 1200) { Application.DoEvents(); Thread.Sleep(15); }
-                Check(f.Width == 108,"início somente com o mascote");
+                int compactWidth = 108 + 2 * Desktop.HandMargin;
+                Check(f.Width == compactWidth,"início somente com o mascote");
                 var formType = typeof(Control);
                 var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
                 Action<string,int,int> mouse = (name,px,py) => formType.GetMethod(name,flags).Invoke(f,
                     new object[] { new MouseEventArgs(MouseButtons.Left,1,px,py,0) });
                 var before = f.Location;
                 mouse("OnMouseDown",52,40); mouse("OnMouseMove",34,29); mouse("OnMouseUp",52,40);
-                Check(f.Width == 108 && f.Left == before.X - 18 && f.Top == before.Y - 11 &&
-                    Preferences.Load(settingsPath).X == f.Left,"arraste move e salva sem abrir painel");
+                Check(f.Width == compactWidth && f.Left == before.X - 18 && f.Top == before.Y - 11 &&
+                    Preferences.Load(settingsPath).X == f.Left + Desktop.HandMargin,"arraste move e salva sem abrir painel");
                 using (var compact = new Bitmap(f.Width,f.Height))
                 {
                     f.DrawToBitmap(compact,new Rectangle(Point.Empty,f.Size));
@@ -187,6 +219,31 @@ namespace Duo
                     var option = (ToolStripMenuItem)languageMenu.DropDownItems[i];
                     option.PerformClick();
                     var saved = Preferences.Load(settingsPath);
+                    var ui = new UiText(saved.Language);
+                    var about = menu.OfType<ToolStripMenuItem>().Single(item => item.Text == ui[UiLabel.About]);
+                    if (i == 1) f.Hide(); // The tray also exposes this menu while the mascot is hidden.
+                    bool creditVisible = false, sourcesVisible = false;
+                    f.BeginInvoke(new Action(delegate {
+                        var dialog = Application.OpenForms.Cast<Form>().Single(form => form.Modal && form.Owner == f);
+                        try
+                        {
+                            var layout = dialog.Controls.OfType<TableLayoutPanel>().Single();
+                            var texts = layout.Controls.OfType<Label>().Where(label => label.Visible).Select(label => label.Text).ToArray();
+                            creditVisible = texts.Contains(ui[UiLabel.Author] + " · Iago (bIGboSs) Schlup");
+                            sourcesVisible = texts.Contains(ui[UiLabel.CodexHelp]) && texts.Contains(ui[UiLabel.ClaudeHelp]);
+                            if (i == 0)
+                                using (var capture = new Bitmap(dialog.Width,dialog.Height))
+                                {
+                                    dialog.DrawToBitmap(capture,new Rectangle(Point.Empty,dialog.Size));
+                                    capture.Save(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(target)),
+                                        Path.GetFileNameWithoutExtension(target)+"-sobre.png"),ImageFormat.Png);
+                                }
+                        }
+                        finally { dialog.Close(); }
+                    }));
+                    about.PerformClick();
+                    Check(creditVisible && sourcesVisible && f.Visible == (i != 1),"Sobre, autoria e fontes em " + saved.Language);
+                    if (i == 1) f.Show();
                     Check(saved.Language == UiText.Codes[i] && option.Checked &&
                         languageMenu.DropDownItems.OfType<ToolStripMenuItem>().Count(item => item.Checked) == 1 &&
                         menu.OfType<ToolStripMenuItem>().Any(item => item.Text == play[i]) &&
@@ -208,7 +265,7 @@ namespace Duo
                 }
                 languageMenu.DropDownItems[0].PerformClick();
                 ((Button)f.Controls.Cast<Control>().Single(b => b.AccessibleName == "Recolher painel")).PerformClick();
-                Check(f.Width == 108 && !Preferences.Load(settingsPath).Hud,"painel compacto via menu");
+                Check(f.Width == compactWidth && !Preferences.Load(settingsPath).Hud,"painel compacto via menu");
                 // Exercise the actual menu handler with an open menu, then the hover event
                 // Windows may send when it uncovers the mascot after the click.
                 f.ContextMenuStrip.Show(f,new Point(f.Width/2,40));
