@@ -37,6 +37,24 @@ Right-click the mascot or its tray icon and open **Mascot**. The sprite and tray
 
 ![HAL 9000 with sample data](docs/hal.png) ![Byte the robot cat with sample data](docs/byte.png)
 
+### Local session reactions
+
+Enable **Options → Animate mascot** to see what happens when Claude Code or Codex receives a request. The panel summarizes activity across both services. Hover over the mascot to see each provider separately.
+
+| Mascot | Idle | Receiving | Processing |
+| --- | --- | --- | --- |
+| **DUO** | A light scans the visor between the antennas. | An envelope arrives at the antenna on the provider's side. | The robot opens a terminal and types with alternating hands. |
+| **HAL 9000** | A glint moves across the lens. | The iris opens and its core lights up. | Light bars move across the speaker grille. |
+| **Byte** | The cat curls the tip of its tail and blinks slowly. | One ear perks up and an exclamation mark appears. | Its paws take turns tapping a lilac keyboard. |
+
+![All three mascots while idle, receiving and processing](docs/reactions.gif)
+
+**Receiving** lasts up to four seconds from the recorded event. Claude Code triggers it when a user message is submitted. Codex can trigger it on a message or the start of a turn, including an automatic turn. DUO reacts to local records. It does not monitor typing before submission.
+
+**Processing** indicates ongoing work. A tool result can keep a session active. When one session finishes or is cancelled, other sessions keep their own states. If the final event is missing, activity expires after ten minutes without a new signal. Automatic play waits until sessions are idle. To keep activity reactions only, leave **Animate mascot** on and turn off **Play hide-and-seek**.
+
+### Controls
+
 | Action | How it works |
 | --- | --- |
 | View usage | Hover over the alien for a summary. Click it once to open the panel. Hover over a provider's row for reading and reset times. Click **−** to collapse the panel. |

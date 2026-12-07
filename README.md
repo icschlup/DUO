@@ -32,6 +32,22 @@ Clique com o botão direito no mascote ou no ícone da bandeja e abra **Mascote*
 
 *Captura do aplicativo com valores simulados.*
 
+## Reações às sessões locais
+
+Ative **Opções → Animar mascote** para ver o que acontece quando Claude Code ou Codex recebe um pedido. O painel resume a atividade dos dois serviços. Passe o ponteiro sobre o mascote para consultar cada um separadamente.
+
+| Mascote | Em repouso | Recebendo | Processando |
+| --- | --- | --- | --- |
+| **DUO** | Uma luz percorre o visor entre as antenas. | Um envelope chega pela antena do lado do serviço. | O robô abre um terminal e alterna as mãos ao digitar. |
+| **HAL 9000** | Um reflexo passeia pela lente. | A íris se abre e o núcleo se ilumina. | Barras de luz se movem na grade do alto-falante. |
+| **Byte** | A ponta da cauda se curva e o gato pisca devagar. | Ele levanta uma orelha e aparece uma exclamação. | As patas se alternam em um teclado lilás. |
+
+![Animação dos três mascotes em repouso, recebendo e processando](docs/reacoes.gif)
+
+**Recebendo** aparece por até quatro segundos a partir do evento registrado. No Claude Code, o gatilho é uma mensagem enviada pelo usuário. No Codex, pode ser uma mensagem ou o início de um turno, inclusive automático. O DUO só reage depois do registro local. Ele não acompanha a digitação antes do envio.
+
+**Processando** indica trabalho em andamento. O retorno de uma ferramenta pode manter uma sessão ativa. Quando uma sessão termina ou é cancelada, as demais continuam com seus próprios estados. Se faltar o evento de encerramento, a atividade expira após dez minutos sem novos sinais. As brincadeiras automáticas esperam pelo repouso. Para manter apenas as reações de atividade, deixe **Animar mascote** ligado e desmarque **Brincar de esconde-esconde**.
+
 ## Abrir no Windows
 
 1. No pacote portátil, extraia os arquivos e abra **DUO.exe** pelo Explorador em um Windows com .NET Framework 4.8. Se você baixou o código-fonte do GitHub, execute **build.cmd** uma vez e abra **bin\DUO.exe**. O executável é portátil e pode ficar em uma pasta do usuário. Nenhum instalador, privilégio de administrador ou serviço é necessário.
@@ -53,7 +69,7 @@ Use o executável gráfico no dia a dia. Os scripts de compilação e teste abre
 | Claude · tokens nas últimas 5h | Soma móvel dos tokens de entrada, saída, leitura e criação de cache nas mensagens locais do assistente. O DUO considera uma medição por ID de mensagem e usa a atualização mais recente. Reutilizar tokens em cache aumenta esse total. A soma tem unidade de tokens, sem conversão em custo ou porcentagem. |
 | Codex · tokens no último uso | Campo `last_token_usage.total_tokens` do evento de contagem mais recente entre os arquivos locais acompanhados. Inclui somente a última amostra. |
 | Cota usada · 5 horas / 7 dias | Porcentagem usada informada pela fonte para aquela duração. **0%** é um valor observado. **—** indica ausência de captura utilizável, captura com mais de dez minutos ou janela já renovada. |
-| Olhos | Brilho e piscada em repouso. Atividade de tokens nos últimos 90 s anima o olho daquela metade. Uma cota recente a partir de 85% troca o olho por uma exclamação. Pausar a coleta congela o painel e fecha os olhos. |
+| Olhos | Reagem aos turnos em andamento. Uma cota recente a partir de 85% aciona o alerta. A antena ainda sinaliza medições de tokens dos últimos 90 segundos. Pausar a coleta congela o painel. |
 
 O HUD indica a indexação inicial e falhas de leitura. Dois clientes podem estar ativos em momentos diferentes. A janela móvel de tokens do Claude e o contador do último uso do Codex têm bases distintas.
 
