@@ -67,6 +67,8 @@ namespace Duo
         readonly Preferences prefs;
         readonly string preferencesFile;
         readonly Feed cf, xf;
+        FileSystemWatcher claudeWatch, codexWatch;
+        DateTime nextEventPoll;
         readonly NotifyIcon tray;
         Icon petIcon;
         readonly ToolStripMenuItem mascots = new ToolStripMenuItem { Tag = UiLabel.Mascot };
@@ -177,7 +179,9 @@ namespace Duo
             }
             polling.Tick += async delegate { polling.Stop(); await Collect(); };
             animation.Tick += delegate {
-                frame = (frame + 1) % 276; AdvancePlay(DateTime.UtcNow);
+                DateTime now = DateTime.UtcNow;
+                if (!busy && now >= nextEventPoll && (cf.HasChanges || xf.HasChanges)) Schedule(1);
+                frame = (frame + 1) % 276; AdvancePlay(now);
                 Invalidate(new Rectangle(0, 0, Width, prefs.Hud ? 88 : Height));
             };
             Shown += delegate { LayoutPet(); Clamp(); Schedule(1); AnimationSpeed(); };
@@ -323,6 +327,12 @@ namespace Duo
         internal void AdvancePlay(DateTime now)
         {
             if (prefs.Hud || !prefs.Playful || !prefs.Animate || pause.Checked || pressed || menu.Visible || !Visible) return;
+            if (!manualPlay && (c.State(now) != PetActivity.Idle || x.State(now) != PetActivity.Idle))
+            {
+                if (playStep > 0) EndPlay(true);
+                nextPlay = now.AddSeconds(45);
+                return;
+            }
             if (playStep == 0)
             {
                 if (!manualPlay && (now < nextPlay || Bounds.Contains(System.Windows.Forms.Cursor.Position))) return;
@@ -418,7 +428,7 @@ namespace Duo
             animation.Stop();
             if (!Visible || closed || !prefs.Animate || pause.Checked) return;
             animation.Interval = playStep >= RunFrame ? 40 : playStep > 0 ? 120 :
-                c.Working(DateTime.UtcNow) || x.Working(DateTime.UtcNow) ? 160 : 430;
+                c.State(DateTime.UtcNow) != PetActivity.Idle || x.State(DateTime.UtcNow) != PetActivity.Idle ? 160 : 430;
             animation.Start();
         }
         void Schedule(int ms) { if (closed || pause.Checked) return; polling.Interval = ms; polling.Start(); }
@@ -429,11 +439,14 @@ namespace Duo
             try
             {
                 DateTime now = DateTime.UtcNow;
+                nextEventPoll = now.AddSeconds(1);
+                if (claudeWatch == null) claudeWatch = cf.Watch();
+                if (codexWatch == null) codexWatch = xf.Watch();
                 var values = await Task.WhenAll(Task.Run(() => PollSafely(cf,now)), Task.Run(() => PollSafely(xf,now)));
                 if (closed || pause.Checked) return;
                 c = values[0]; x = values[1]; ready = true;
                 RefreshStatusText();
-                bool live = c.Working(now) || x.Working(now);
+                bool live = c.State(now) != PetActivity.Idle || x.State(now) != PetActivity.Idle;
                 idleSeconds = live ? 2 : Math.Min(60, idleSeconds * 2);
                 AnimationSpeed(); Invalidate();
             }
@@ -446,7 +459,9 @@ namespace Duo
         void RefreshStatusText()
         {
             SetHint();
-            AccessibleName = "DUO. Claude " + Summary(c, true) + ". Codex " + Summary(x, false);
+            var now = DateTime.UtcNow;
+            AccessibleName = "DUO. Claude · " + ActivityLabel(c.State(now)) + " · " + Summary(c, true) +
+                ". Codex · " + ActivityLabel(x.State(now)) + " · " + Summary(x, false);
             tray.Text = ready ? "DUO · Claude " + Quota(c.Short) + " · Codex " + Quota(x.Short) : ui[UiLabel.TrayHint];
         }
         string ResetHint(UiLabel label, Window window)
@@ -456,8 +471,9 @@ namespace Duo
         }
         void SetHint()
         {
-            string message = "Claude · " + Summary(c, true) + "  |  " + QuotaHint(c) +
-                "\nCodex · " + Summary(x, false) + "  |  " + QuotaHint(x) + "\n" + ui[UiLabel.Gesture];
+            var now = DateTime.UtcNow;
+            string message = "Claude · " + ActivityLabel(c.State(now)) + " · " + Summary(c, true) + "  |  " + QuotaHint(c) +
+                "\nCodex · " + ActivityLabel(x.State(now)) + " · " + Summary(x, false) + "  |  " + QuotaHint(x) + "\n" + ui[UiLabel.Gesture];
             if (prefs.Hud && hoverRow > 0)
             {
                 var r = hoverRow == 1 ? c : x;
@@ -466,6 +482,12 @@ namespace Duo
                 if (r.Activity != DateTime.MinValue) message += "\n" + ui.Format(UiLabel.LastUse, r.Activity.ToLocalTime().ToString("g",ui.Culture));
             }
             if (help.GetToolTip(this) != message) help.SetToolTip(this,message);
+        }
+        string ActivityLabel(PetActivity state)
+        {
+            if (pause.Checked) return ui[UiLabel.Paused];
+            return ui[state == PetActivity.Receiving ? UiLabel.ReceivingState :
+                state == PetActivity.Working ? UiLabel.WorkingState : UiLabel.IdleState];
         }
         static Reading PollSafely(Feed feed, DateTime now)
         {
@@ -537,6 +559,8 @@ namespace Duo
                     g.SetClip(new Rectangle(0,0,Width,(14-playStep)*12), System.Drawing.Drawing2D.CombineMode.Intersect);
                 if (ship) Alien.DrawShip(g,spriteX,frame,c,x,now);
                 else Alien.Draw(g,spriteX,spriteY,3,prefs.Animate ? frame : 0,c,x,now,pause.Checked,prefs.Mascot);
+                if (playStep == 0 && prefs.Animate && !pause.Checked)
+                    Alien.DrawReaction(g,spriteX,0,3,frame,prefs.Mascot,c,x,now);
                 if (camera && departing) Alien.DrawFlare(g,spriteX,playStep);
                 DrawHandQuota(g,c,now,spriteX+15,64+spriteY,true);
                 DrawHandQuota(g,x,now,spriteX+81,64+spriteY,false);
@@ -553,7 +577,8 @@ namespace Duo
                 g.FillRectangle(panel, 4,88,Width-8,144); g.FillRectangle(panel,0,92,Width,136);
             }
             Label(g, "D U O", head, Bright, new Rectangle(13,92,70,23), false);
-            Label(g, ui[pause.Checked ? UiLabel.Paused : UiLabel.Local], small, Muted, new Rectangle(74,92,94,23), false);
+            var combined = (PetActivity)Math.Max((int)c.State(now),(int)x.State(now));
+            Label(g, ready ? ActivityLabel(combined) : ui[UiLabel.Local], small, Muted, new Rectangle(74,92,94,23), false);
             using (var pen = new Pen(Color.FromArgb(61,76,79)))
             { g.DrawLine(pen,12,118,Width-13,118); g.DrawLine(pen,21,176,Width-18,176); }
             Label(g,ui[UiLabel.QuotaUsed],small,Muted,new Rectangle(21,120,108,16),false);
@@ -564,6 +589,8 @@ namespace Duo
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             closed = true; polling.Dispose(); animation.Dispose(); tray.Visible = false; tray.Dispose();
+            if (claudeWatch != null) claudeWatch.Dispose();
+            if (codexWatch != null) codexWatch.Dispose();
             menu.Dispose(); help.Dispose(); petIcon.Dispose(); head.Dispose(); body.Dispose(); small.Dispose(); digits.Dispose(); handFont.Dispose();
             base.OnFormClosed(e);
         }

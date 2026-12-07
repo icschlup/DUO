@@ -47,6 +47,9 @@ namespace Duo
         NoCodex,
         Paused,
         Local,
+        IdleState,
+        WorkingState,
+        ReceivingState,
         QuotaUsed
     }
 
@@ -97,6 +100,9 @@ namespace Duo
             { UiLabel.NoCodex, new[] { "Sem amostra recente", "No recent reading", "暂无近期记录", "Нет свежих данных" } },
             { UiLabel.Paused, new[] { "PAUSADO", "PAUSED", "已暂停", "ПАУЗА" } },
             { UiLabel.Local, new[] { "USO LOCAL", "LOCAL USAGE", "本地用量", "ЛОКАЛЬНО" } },
+            { UiLabel.IdleState, new[] { "Em repouso", "Idle", "空闲", "В покое" } },
+            { UiLabel.WorkingState, new[] { "Processando", "Processing", "处理中", "Обработка" } },
+            { UiLabel.ReceivingState, new[] { "Recebendo", "Receiving", "接收中", "Приём" } },
             { UiLabel.QuotaUsed, new[] { "Cota usada", "Quota used", "已用配额", "Расход квоты" } },
         };
 

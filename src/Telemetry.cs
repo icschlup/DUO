@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Web.Script.Serialization;
 
 namespace Duo
@@ -51,13 +52,22 @@ namespace Duo
         }
     }
 
+    internal enum PetActivity { Idle, Working, Receiving }
+
     internal sealed class Reading
     {
         internal long? Tokens;
-        internal DateTime Activity, Captured;
+        internal DateTime Activity, Captured, PromptAt, BusyUntil;
         internal Window Short, Week;
         internal bool Partial, Missing, Fault;
-        internal bool Working(DateTime now) { return Activity != DateTime.MinValue && now - Activity < TimeSpan.FromSeconds(90); }
+        internal bool RecentUsage(DateTime now) { return Activity != DateTime.MinValue && now >= Activity && now - Activity < TimeSpan.FromSeconds(90); }
+        internal bool Working(DateTime now) { return now < BusyUntil; }
+        internal PetActivity State(DateTime now)
+        {
+            if (PromptAt != DateTime.MinValue && now >= PromptAt && now - PromptAt < TimeSpan.FromSeconds(4))
+                return PetActivity.Receiving;
+            return Working(now) ? PetActivity.Working : PetActivity.Idle;
+        }
         internal bool Alert { get { return (Short != null && Short.Used >= 85) || (Week != null && Week.Used >= 85); } }
     }
 
@@ -74,6 +84,8 @@ namespace Duo
         internal bool Drop, Pending;
         internal long? Tokens;
         internal Window Short, Week;
+        internal DateTime SignalAt, PromptAt, BusyUntil;
+        internal string TurnId;
         internal readonly MemoryStream Line = new MemoryStream();
         internal readonly Dictionary<string, Entry> Entries = new Dictionary<string, Entry>();
     }
@@ -91,8 +103,38 @@ namespace Duo
         long statusSize = -1;
         Window statusShort, statusWeek;
         int rotation;
+        int changed, inventoryChanged;
         bool missing, discoveryFault;
         internal long BytesRead;
+        internal bool HasChanges { get { return Volatile.Read(ref changed) != 0; } }
+        internal FileSystemWatcher Watch()
+        {
+            if (!Directory.Exists(root)) return null;
+            FileSystemWatcher watcher = null;
+            try
+            {
+                watcher = new FileSystemWatcher(root,"*.jsonl") { IncludeSubdirectories = true,
+                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size };
+                watcher.Changed += delegate { Interlocked.Exchange(ref changed,1); };
+                FileSystemEventHandler inventory = delegate { MarkInventory(); };
+                watcher.Created += inventory; watcher.Deleted += inventory;
+                watcher.Renamed += delegate { MarkInventory(); };
+                watcher.Error += delegate { MarkInventory(); };
+                watcher.EnableRaisingEvents = true;
+                return watcher;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            catch (ArgumentException) { }
+            catch (System.ComponentModel.Win32Exception) { }
+            if (watcher != null) watcher.Dispose();
+            return null; // Periodic discovery and polling remain available.
+        }
+        void MarkInventory()
+        {
+            Interlocked.Exchange(ref inventoryChanged,1);
+            Interlocked.Exchange(ref changed,1);
+        }
         internal Feed(bool isClaude, string directory, string status)
         {
             claude = isClaude; root = directory; statusFile = status;
@@ -140,7 +182,8 @@ namespace Duo
         }
         internal Reading Poll(DateTime now)
         {
-            if (now >= nextDiscovery) Discover(now);
+            Interlocked.Exchange(ref changed,0);
+            if (Interlocked.Exchange(ref inventoryChanged,0) != 0 || now >= nextDiscovery) Discover(now);
             var result = new Reading { Missing = missing, Fault = discoveryFault };
             var paths = files.Keys.ToArray();
             int budget = 8 * Chunk;
@@ -202,6 +245,11 @@ namespace Duo
             }
             result.Short = Window.Fresh(result.Short, result.Captured, now);
             result.Week = Window.Fresh(result.Week, result.Captured, now);
+            foreach (var cursor in files.Values)
+            {
+                if (cursor.PromptAt > result.PromptAt) result.PromptAt = cursor.PromptAt;
+                if (cursor.BusyUntil > result.BusyUntil) result.BusyUntil = cursor.BusyUntil;
+            }
             return result;
         }
         int Read(string path, Cursor c, DateTime now, int limit)
@@ -236,15 +284,19 @@ namespace Duo
         {
             var bytes = c.Line.GetBuffer();
             int size = (int)c.Line.Length;
-            if (!HasField(bytes, size, claude ? ClaudeMarker : CodexMarker)) return;
+            if (!(claude ? HasField(bytes,size,ClaudeMarker) || HasField(bytes,size,UserMarker) ||
+                HasField(bytes,size,AssistantMarker) || HasField(bytes,size,DurationMarker) : HasField(bytes,size,EventMarker))) return;
             string line = Encoding.UTF8.GetString(bytes, 0, size);
             object record;
             try { record = json.DeserializeObject(line.TrimStart('\uFEFF')); }
             catch (ArgumentException) { return; }
             catch (InvalidOperationException) { return; }
             DateTime when = Fields.Time(record);
-            if (when == DateTime.MinValue || when > now) return;
+            if (when == DateTime.MinValue || when > now.AddSeconds(2)) return;
             string type = Fields.Get(record, "type") as string;
+            if (when > now.AddMinutes(-10))
+                TrackActivity(c, record, type, when > now ? now : when);
+            if (when > now) return;
             if (claude)
             {
                 if (type != "assistant" || when <= now.AddHours(-5)) return;
@@ -278,8 +330,54 @@ namespace Duo
                 if (minutes == 10080) c.Week = Window.Parse(w, "used_percent");
             }
         }
+        void TrackActivity(Cursor c, object record, string type, DateTime when)
+        {
+            if (when < c.SignalAt) return;
+            bool prompt = false, finished = false, progress = false;
+            if (claude)
+            {
+                object msg = Fields.Get(record,"message");
+                if (type == "user")
+                {
+                    if (Object.Equals(Fields.Get(record,"isMeta"),true) || Object.Equals(Fields.Get(record,"isSidechain"),true) ||
+                        Object.Equals(Fields.Get(record,"isCompactSummary"),true)) return;
+                    object content = Fields.Get(msg,"content");
+                    var blocks = content as object[];
+                    bool tool = Fields.Get(record,"toolUseResult") != null || (blocks != null &&
+                        blocks.Any(b => Fields.Get(b,"type") as string == "tool_result"));
+                    prompt = !tool && (content is string || (blocks != null && blocks.Any(b => {
+                        string k = Fields.Get(b,"type") as string; return k == "text" || k == "image" || k == "document";
+                    })));
+                    progress = tool && when <= c.BusyUntil;
+                }
+                else if (type == "assistant")
+                {
+                    string stop = Fields.Get(msg,"stop_reason") as string;
+                    finished = Object.Equals(Fields.Get(record,"isApiErrorMessage"),true) ||
+                        (stop != null && stop != "tool_use" && stop != "pause_turn");
+                    progress = !finished;
+                }
+                else finished = type == "system" && Fields.Get(record,"subtype") as string == "turn_duration";
+            }
+            else
+            {
+                if (type != "event_msg") return;
+                object payload = Fields.Get(record,"payload");
+                string kind = Fields.Get(payload,"type") as string, id = Fields.Get(payload,"turn_id") as string;
+                prompt = kind == "user_message" || kind == "task_started" || kind == "turn_started";
+                finished = kind == "task_complete" || kind == "turn_complete" || kind == "turn_aborted";
+                if (prompt && (id != null || kind != "user_message")) c.TurnId = id;
+                if (finished && id != null && c.TurnId != null && id != c.TurnId) return;
+                progress = (kind == "token_count" || kind == "agent_message") && when <= c.BusyUntil;
+            }
+            if (!(prompt || finished || progress)) return;
+            c.SignalAt = when;
+            if (prompt) c.PromptAt = when;
+            c.BusyUntil = finished ? DateTime.MinValue : when.AddMinutes(10);
+        }
         static readonly byte[] ClaudeMarker = Encoding.ASCII.GetBytes("\"usage\""),
-            CodexMarker = Encoding.ASCII.GetBytes("\"token_count\"");
+            UserMarker = Encoding.ASCII.GetBytes("\"user\""), AssistantMarker = Encoding.ASCII.GetBytes("\"assistant\""),
+            DurationMarker = Encoding.ASCII.GetBytes("\"turn_duration\""), EventMarker = Encoding.ASCII.GetBytes("\"event_msg\"");
         static bool HasField(byte[] bytes, int size, byte[] marker)
         {
             int start = 0;

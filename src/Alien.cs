@@ -76,7 +76,7 @@ namespace Duo
             bool measured = reading.Tokens.HasValue || reading.Short != null || reading.Week != null;
             Brush lamp = paused || !measured ? Brushes.SlateGray : color;
             g.FillRectangle(lamp, x, y, 2*s, s);
-            if (!paused && reading.Working(now)) g.FillRectangle(Brushes.Ivory, x, y, s, s);
+            if (!paused && reading.RecentUsage(now)) g.FillRectangle(Brushes.Ivory, x, y, s, s);
         }
         static void Eye(Graphics g, int x, int y, int s, int frame, Brush color, Reading r, DateTime now, bool paused, bool lens)
         {
