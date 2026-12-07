@@ -1,6 +1,32 @@
 # DUO — Alien de código
 
+**Português (Brasil)** · [English](README.en.md)
+
 Mascote de mesa para Windows. A metade laranja acompanha o Claude Code e a verde acompanha o Codex. Cada olho reage à atividade de sua própria fonte. O painel reúne tokens locais e cotas de cinco horas e sete dias quando os clientes registram essas medições.
+
+**Autor:** Iago (bIGboSs) Schlup. A lente vermelha com núcleo âmbar no olho direito é inspirada no HAL 9000. A mão e a antena verdes identificam o Codex.
+
+## Instalar com um comando
+
+Em um **PowerShell** no Windows com .NET Framework 4.8 e seu compilador C#, execute esta linha:
+
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/icschlup/DUO/main/install.ps1')))
+```
+
+O comando baixa e executa o instalador do repositório oficial. Ele compila o código, instala em `%LOCALAPPDATA%\Programs\DUO`, cria **DUO** no menu Iniciar e abre o mascote. A instalação é por usuário, sem privilégios administrativos. Para atualizar, escolha **Sair do DUO** e repita o comando. Para remover a instalação, saia do DUO e exclua essa pasta e o atalho **DUO** do menu Iniciar. Se já tiver o repositório no computador, execute `.\install.ps1` na raiz para instalar a partir dessa cópia. [Ler o instalador](install.ps1)
+
+## Escolher o mascote
+
+Clique com o botão direito no mascote ou no ícone da bandeja e abra **Mascote**. A escolha muda o desenho e o ícone da bandeja na hora e fica salva. Os três mostram as mesmas métricas e têm movimentos próprios.
+
+| Mascote | Brincadeira |
+| --- | --- |
+| **DUO** (padrão) | O robô desaparece, reaparece pilotando uma nave em outro ponto do monitor e voa de volta ao lugar de onde saiu. |
+| **HAL 9000** | A lente vermelha dá um pulso intenso. A câmera desaparece, reaparece em outro ponto e desliza suavemente até a origem. |
+| **Byte** | O gato entra no portal e reaparece diretamente acima. Ele finca as garras e escorrega em pequenos trechos, deixando riscos temporários até voltar ao ponto inicial. A altura do salto depende do espaço até a borda superior do monitor. |
+
+![HAL 9000 com dados ilustrativos](docs/hal.png) ![Gato Byte com dados ilustrativos](docs/byte.png)
 
 ![DUO no modo compacto](docs/duo-compacto.png) ![Painel do DUO com dados ilustrativos](docs/duo-demo.png)
 
@@ -11,9 +37,11 @@ Mascote de mesa para Windows. A metade laranja acompanha o Claude Code e a verde
 1. No pacote portátil, extraia os arquivos e abra **DUO.exe** pelo Explorador em um Windows com .NET Framework 4.8. Se você baixou o código-fonte do GitHub, execute **build.cmd** uma vez e abra **bin\DUO.exe**. O executável é portátil e pode ficar em uma pasta do usuário. Nenhum instalador, privilégio de administrador ou serviço é necessário.
 2. O DUO começa só com o alien. A antena laranja indica medição do Claude Code e a verde, do Codex. Cinza indica ausência de amostra ou coleta pausada. Um ponto claro sinaliza atividade nos últimos 90 segundos. Pare o ponteiro sobre o alien para ler os tokens e as cotas disponíveis.
 3. Clique uma vez no mascote para abrir os detalhes. O botão **−** recolhe o painel e **Opções** abre as configurações. Arraste o alien ou o painel para escolher sua posição. O DUO salva o ponto onde você o soltar.
-4. Em modo compacto, depois de cerca de 45 segundos sem interação, o alien mergulha em um portal. Ele reaparece em outro ponto aleatório do mesmo monitor e corre de volta à posição de onde partiu. Aproxime o ponteiro para interromper o passeio automático. Para experimentar imediatamente, escolha **Opções → Brincar agora**. Nesse passeio manual você pode deixar o ponteiro parado sobre o mascote. Clique ou arraste para interromper. Desmarque **Brincar de esconde-esconde** para desativar as brincadeiras.
+4. Em modo compacto, depois de cerca de 45 segundos sem interação, o mascote faz a sua brincadeira no monitor atual. Aproxime o ponteiro para interromper o passeio automático. Para experimentar imediatamente, escolha **Opções → Brincar agora**. Nesse passeio manual você pode deixar o ponteiro parado sobre o mascote. Clique ou arraste para interromper. Desmarque **Brincar de esconde-esconde** para desativar as brincadeiras.
 5. O botão direito no alien ou no ícone da bandeja também abre as configurações. Com o mascote em foco, **F10** abre o menu. **Esc** fecha o painel aberto ou recolhe o mascote compacto à bandeja. Reabrir o executável ou clicar duas vezes no ícone da bandeja traz o mascote de volta.
 6. Em **Opções → Idioma**, escolha **Português (Brasil)**, **English**, **简体中文** (chinês simplificado) ou **Русский**. O painel, os menus, as dicas e a formatação dos dados mudam na hora. O DUO lembra o idioma na próxima abertura.
+
+Para manter as piscadas sem o passeio, deixe **Animar mascote** marcado e desmarque **Brincar de esconde-esconde**. **Brincar agora** requer animação, brincadeira e coleta ativas. **Opções → Sobre** mostra a autoria e explica as duas fontes de uso. Esse menu também funciona pela bandeja.
 
 Use o executável gráfico no dia a dia. Os scripts de compilação e teste abrem um terminal por solicitação do desenvolvedor. Para remover o DUO, use **Sair do DUO** e exclua a cópia portátil. As preferências ficam em `%LOCALAPPDATA%\DuoAlien\preferences.json`. O aplicativo inicia somente quando aberto pelo usuário.
 
@@ -21,6 +49,7 @@ Use o executável gráfico no dia a dia. Os scripts de compilação e teste abre
 
 | Campo | Origem e significado |
 | --- | --- |
+| Percentuais junto às mãos | O lado laranja mostra a cota usada do Claude e o verde mostra a do Codex. Cada lado prioriza a janela de 5 horas e usa a de 7 dias quando só a semanal está disponível. Sem uma medição válida, a mão fica vazia. Uma medição de 0% aparece normalmente. |
 | Claude · tokens nas últimas 5h | Soma móvel dos tokens de entrada, saída, leitura e criação de cache nas mensagens locais do assistente. O DUO considera uma medição por ID de mensagem e usa a atualização mais recente. Reutilizar tokens em cache aumenta esse total. A soma tem unidade de tokens, sem conversão em custo ou porcentagem. |
 | Codex · tokens no último uso | Campo `last_token_usage.total_tokens` do evento de contagem mais recente entre os arquivos locais acompanhados. Inclui somente a última amostra. |
 | Cota usada · 5 horas / 7 dias | Porcentagem usada informada pela fonte para aquela duração. **0%** é um valor observado. **—** indica ausência de captura utilizável, captura com mais de dez minutos ou janela já renovada. |
@@ -30,8 +59,10 @@ O HUD indica a indexação inicial e falhas de leitura. Dois clientes podem esta
 
 ## Fontes e diagnóstico
 
+O login é feito no cliente que você usa. Entre no Codex com sua conta do ChatGPT ou entre no Claude Code e use uma sessão no mesmo perfil do Windows em que o DUO está rodando. O mascote descobre os registros locais automaticamente. Conversas feitas exclusivamente no navegador ficam fora da coleta.
+
 - **Claude Code** lê `%CLAUDE_CONFIG_DIR%\projects\**\*.jsonl`. Na ausência da variável, usa `%USERPROFILE%\.claude\projects`. Abra uma sessão normal do cliente para gerar registros. Uso via navegador ou por outra instalação pode não aparecer.
-- **Cotas Claude** usam a captura opcional já existente em `%USERPROFILE%\.claude-monitor\statusline\latest.json`, no formato do monitor de referência. Os tokens funcionam independentemente dessa integração. Se só as porcentagens estiverem vazias, confira a existência e a atualidade dessa captura. A instalação padrão do DUO não configura hooks.
+- **Cotas Claude.** Para habilitar os percentuais, o Claude Code Usage Monitor precisa estar instalado e a linha de status do Claude Code precisa executar `claude-monitor --statusline`. O DUO lê a captura em `%USERPROFILE%\.claude-monitor\statusline\latest.json`. Se só os percentuais estiverem vazios, confira a existência e a atualidade desse arquivo. Os tokens funcionam independentemente dessa integração. [Instruções do monitor](https://github.com/Maciek-roboblog/Claude-Code-Usage-Monitor#basic-usage)
 - **Codex** lê `%CODEX_HOME%\sessions\**\*.jsonl`, com padrão em `%USERPROFILE%\.codex\sessions`. As cotas precisam de eventos `token_count` com `rate_limits` da janela correspondente. Versões e planos podem registrar só uma janela ou nenhuma.
 - Se os dois lados estiverem vazios, confira as pastas usadas pelos clientes e se o usuário tem acesso de leitura. Novos arquivos são descobertos no ciclo seguinte de inventário. Execute novamente o DUO após mudar variáveis de ambiente. O DUO não procura automaticamente distribuições WSL, perfis de outras pessoas ou instalações remotas.
 
@@ -59,4 +90,4 @@ Feche o DUO antes do build e do teste de desktop. Para `--preview`, indique um c
 
 A coleta ocorre dentro do executável. O DUO abre os JSONL em modo de leitura compartilhada, descarta o conteúdo das mensagens após o processamento de cada linha e guarda em memória os valores necessários para o HUD. O arquivo de preferências contém somente posição e escolhas de exibição. Sem conexão de rede, instalação de hooks, execução de CLI ou leitura de arquivos de autenticação pelo aplicativo. Dados locais de contas, projetos e conversas não fazem parte do projeto.
 
-Consulte [Direitos do DUO](LICENSE.md) e [Créditos das referências](THIRD_PARTY_NOTICES.md) antes de preparar uma distribuição pública.
+Qualquer pessoa ou empresa pode usar, modificar e compartilhar gratuitamente o DUO, inclusive para uso interno. A comercialização ou venda do DUO e de versões modificadas é proibida. [Licença do DUO](LICENSE.md) · [Créditos das referências](THIRD_PARTY_NOTICES.md)
