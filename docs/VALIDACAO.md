@@ -1,5 +1,15 @@
 # Validação no Windows
 
+**Português (Brasil)** · [English](VALIDATION.md)
+
+## Edição publicada em 7 de dezembro de 2026
+
+Com os movimentos individuais dos três mascotes, a suíte passou em **79 verificações** na estação com dois monitores. Em cada monitor, o teste conferiu a mesma janela durante o movimento, o desaparecimento, a posição de saída e o retorno ao ponto exato de origem. Para Byte, também conferiu o alinhamento vertical e as marcas de garras. A nave, a lente intensificada e o gato deslizando foram renderizados e inspecionados. O teste confirmou os três ícones, a seleção salva e o robô DUO como padrão. A instalação e a reinstalação por usuário foram executadas no Windows PowerShell, com verificação do destino do atalho no menu Iniciar.
+
+Na sessão interativa, uma segunda abertura do DUO terminou com código zero. Em 55 segundos de amostragem, a contagem máxima foi de uma janela de mascote, com o mesmo identificador. As prévias antigas exibiam janelas WinForms de teste junto com o DUO real, uma explicação possível para avistamentos anteriores. Agora a suíte de prévias desenha e interage em uma área de trabalho Windows separada, sem trocar a área visível do usuário.
+
+A suíte com interface passou em **54 verificações**. Os testes exercitam as mãos de forma independente, a preferência pela cota de 5 h mesmo em 0%, a alternativa semanal e a remoção de uma leitura vencida. O passeio termina na coordenada de partida. O teste de idiomas abre **Sobre** nas quatro traduções, confere o crédito **Iago (bIGboSs) Schlup** e inclui a abertura com o mascote recolhido. A lente vermelha, o ícone e as porcentagens foram conferidos nas renderizações com dados fictícios. O ensaio do executável confirmou instância única, ausência de processos filhos por 11 s e encerramento normal. As medições abaixo registram etapas anteriores do desenvolvimento.
+
 ## Testes realizados em 7 de dezembro de 2026
 
 | Verificação | Resultado observado |
@@ -21,7 +31,7 @@ A contagem de processos cobre a execução observada no Windows desta máquina. 
 
 ## Preparação para publicação
 
-O material do projeto contém código próprio, ícone, documentação e testes com dados fictícios. Os históricos reais, configurações do usuário, registros de autenticação e cópias dos repositórios estudados ficam fora da árvore do DUO. A pasta de build é ignorada pelo Git. O executável local está sem assinatura de distribuição. A publicação do código original conserva a reserva de direitos indicada em LICENSE.md.
+O material do projeto contém código próprio, ícone, documentação e testes com dados fictícios. Os históricos reais, configurações do usuário, registros de autenticação e cópias dos repositórios estudados ficam fora da árvore do DUO. A pasta de build é ignorada pelo Git. O executável local está sem assinatura de distribuição. O uso, a modificação e a distribuição gratuitos seguem a [licença do DUO](../LICENSE.md).
 
 ## Revalidação da entrega local em 7 de dezembro de 2026
 

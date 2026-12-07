@@ -1,5 +1,7 @@
 # Arquitetura e análise das referências
 
+**Português (Brasil)** · [English](ARCHITECTURE.md)
+
 ## O que foi estudado
 
 As revisões abaixo identificam o código consultado. Os números de desempenho descrevem limites e intervalos presentes no código. Não houve benchmark comparativo de CPU ou memória entre os três aplicativos.
@@ -29,6 +31,8 @@ O monitor distingue limites calculados, captura da statusline e consulta OAuth e
 
 ## Limites operacionais
 
+Na interface compacta, cada mão usa a primeira cota válida de seu provedor, na ordem de 5 horas e 7 dias. A lente direita muda de intensidade com a atividade do Codex. No passeio, a saída do portal fica dentro da área útil do monitor atual e o movimento de retorno termina na posição inicial. O comando manual inicia o passeio no clique. O menu compartilhado também controla o idioma e abre **Sobre** com o crédito do autor e a origem dos dados.
+
 - A coleta local depende dos formatos dos clientes. Logs desativados, pastas sem acesso, perfis diferentes, arquivos arquivados ou medições fora da cauda podem deixar campos vazios. A latência de um novo arquivo inclui o inventário e o intervalo adaptativo.
 - A soma Claude descreve o uso registrado pelo cliente naquele perfil. Pode incluir modelos roteados por ferramentas compatíveis. Ignora mensagens sem ID, datas inválidas e linhas fora dos limites de leitura. Históricos muito grandes podem levar várias rodadas para indexar. O custo em memória cresce com o número de arquivos e mensagens recentes.
 - Clientes que substituem um arquivo por outro maior, mantendo a data de criação, podem tornar essa substituição indistinguível de um acréscimo. Ao reabrir o DUO, o cache é reconstruído. Registros copiados com data de modificação artificialmente antiga podem ficar fora do inventário.
@@ -42,5 +46,6 @@ O monitor distingue limites calculados, captura da statusline e consulta OAuth e
 | `src/Program.cs` | Entrada gráfica, instância única e reexibição |
 | `src/Telemetry.cs` | Descoberta, leitura incremental, normalização e validade |
 | `src/Desktop.cs` | HUD, bandeja, configurações, agendamento e interação |
-| `src/Alien.cs` | Arte original, paletas e estados |
+| `src/Alien.cs` e `src/Mascots.cs` | Grade original do DUO, câmera HAL 9000, gato Byte, paletas e estados |
+| `src/UiText.cs` | Textos do painel, do menu e da janela Sobre nos quatro idiomas |
 | `tests/` | Amostras sintéticas, comparação histórica e testes no Windows |
