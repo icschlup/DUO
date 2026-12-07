@@ -20,6 +20,57 @@ namespace Duo
             assertions++;
         }
         static readonly Encoding Utf8 = new UTF8Encoding(false);
+        static Bitmap SpriteFrame(Form pet)
+        {
+            var image = new Bitmap(pet.Width,pet.Height);
+            pet.DrawToBitmap(image,new Rectangle(Point.Empty,pet.Size));
+            image.MakeTransparent(Color.Magenta);
+            return image;
+        }
+        static void CheckMotion(Desktop pet, string id, Rectangle area, string preview)
+        {
+            Point home = new Point(area.Left + area.Width/2,area.Top + area.Height/2);
+            if (new Rectangle(home,pet.Size).Contains(System.Windows.Forms.Cursor.Position)) home.X -= pet.Width;
+            pet.Location = home;
+            Size normal = pet.Size;
+            IntPtr handle = pet.Handle;
+            var now = DateTime.UtcNow.AddMinutes(2);
+            bool confined = true, gradual = false;
+            Point exit = home, last = home;
+            for (int i = 1; i <= 145; i++)
+            {
+                pet.AdvancePlay(now);
+                confined &= area.Contains(pet.Bounds) && pet.Handle == handle &&
+                    Application.OpenForms.OfType<Desktop>().Count(f => f.Visible) == 1;
+                if (i == 15)
+                {
+                    exit = pet.Location;
+                    using (var vanished = SpriteFrame(pet))
+                        Check(vanished.GetPixel(pet.Width/2,42).A == 0,"desaparece: " + id);
+                    Check(id == "byte" ? exit.X == home.X && exit.Y < home.Y && pet.Height > normal.Height :
+                        exit != home && pet.Size == normal,"saída do mascote " + id);
+                }
+                if ((id == "hal" && i == 9) || (id == "duo" && i == 23) || (id == "byte" && i == 48))
+                {
+                    using (var image = SpriteFrame(pet))
+                    {
+                        if (id == "byte")
+                        {
+                            int pawX = (pet.Width-96)/2+15;
+                            Check(image.GetPixel(pawX,59).A != 0 && image.GetPixel(pawX,73).A != 0,
+                                "marcas da descida permanecem sob as garras");
+                        }
+                        if (preview != null) image.Save(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(preview)),
+                            Path.GetFileNameWithoutExtension(preview)+"-motion-"+id+".png"),ImageFormat.Png);
+                    }
+                }
+                if (i > 22 && pet.Location != last && pet.Location != home) gradual = true;
+                if (i > 22 && pet.Location == home && pet.Size == normal) break;
+                last = pet.Location;
+            }
+            Check(confined && (id == "byte" || gradual) && pet.Location == home && pet.Size == normal,
+                "uma janela e retorno completo em cada monitor: " + id);
+        }
         static string Msg(string id, DateTime time, int n)
         {
             return "{\"type\":\"assistant\",\"timestamp\":\"" + time.ToString("o") +
@@ -162,6 +213,33 @@ namespace Duo
                 int compactWidth = 108 + 2 * Desktop.HandMargin;
                 Check(f.Width == compactWidth,"início somente com o mascote");
                 var formType = typeof(Control);
+                var pets = f.ContextMenuStrip.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "Mascote");
+                var defaultPet = (ToolStripMenuItem)pets.DropDownItems[0];
+                Check(defaultPet.Checked && defaultPet.Text == "DUO","robô original selecionado por padrão");
+                var petIds = new[] { "duo", "hal", "byte" };
+                var spriteHashes = new System.Collections.Generic.HashSet<string>();
+                for (int i = 0; i < petIds.Length; i++)
+                {
+                    var item = (ToolStripMenuItem)pets.DropDownItems[i];
+                    item.PerformClick();
+                    Check(item.Checked && pets.DropDownItems.OfType<ToolStripMenuItem>().Count(p => p.Checked) == 1 &&
+                        Preferences.Load(settingsPath).Mascot == petIds[i],"seleção salva do mascote " + petIds[i]);
+                    using (var icon = Alien.IconBitmap(petIds[i]))
+                    using (var stream = new MemoryStream())
+                    {
+                        icon.Save(stream,ImageFormat.Png);
+                        spriteHashes.Add(Convert.ToBase64String(stream.ToArray()));
+                    }
+                    using (var petImage = new Bitmap(f.Width,f.Height))
+                    {
+                        f.DrawToBitmap(petImage,new Rectangle(Point.Empty,f.Size));
+                        petImage.MakeTransparent(Color.Magenta);
+                        petImage.Save(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(target)),
+                            Path.GetFileNameWithoutExtension(target)+"-"+petIds[i]+".png"),ImageFormat.Png);
+                    }
+                }
+                Check(spriteHashes.Count == petIds.Length,"artes e ícones distintos para os três mascotes");
+                defaultPet.PerformClick();
                 var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
                 Action<string,int,int> mouse = (name,px,py) => formType.GetMethod(name,flags).Invoke(f,
                     new object[] { new MouseEventArgs(MouseButtons.Left,1,px,py,0) });
@@ -176,6 +254,17 @@ namespace Duo
                     compact.Save(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(target)),
                         Path.GetFileNameWithoutExtension(target)+"-compacto.png"),ImageFormat.Png);
                 }
+                var original = f.Location;
+                foreach (var monitor in Screen.AllScreens)
+                {
+                    for (int j = 0; j < petIds.Length; j++)
+                    {
+                        pets.DropDownItems[j].PerformClick();
+                        CheckMotion(f,petIds[j],monitor.WorkingArea,monitor.Primary ? target : null);
+                    }
+                }
+                defaultPet.PerformClick();
+                f.Location = original;
                 // Put the fixture away from the live pointer without moving the user's mouse.
                 if (f.Bounds.Contains(System.Windows.Forms.Cursor.Position))
                     f.Location = Screen.FromControl(f).WorkingArea.Location;
@@ -319,7 +408,10 @@ namespace Duo
                 if (args.Contains("--live")) Live();
                 if (args.Contains("--desktop")) DesktopSmoke.Run(root);
                 int preview = Array.IndexOf(args,"--preview");
-                if (preview >= 0) { Application.EnableVisualStyles(); Preview(root,args[preview+1]); }
+                if (preview >= 0) PreviewDesktop.Run(delegate {
+                    Application.EnableVisualStyles();
+                    Preview(root,args[preview+1]);
+                });
                 Console.WriteLine("OK: {0} verificacoes.",assertions);
                 return 0;
             }
