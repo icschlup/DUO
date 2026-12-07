@@ -1,0 +1,38 @@
+# Validação no Windows
+
+## Testes realizados em 7 de dezembro de 2026
+
+| Verificação | Resultado observado |
+| --- | --- |
+| Build local | O compilador C# do .NET Framework gerou o executável gráfico com avisos tratados como erros. O cabeçalho PE confirmou subsistema GUI. |
+| Codex real, perfil local | A coleta encontrou a última contagem de tokens e uma captura semanal válida. A cota de 5 h ficou indisponível na janela observada. Em uma leitura inicial foram consumidos 1.100.142 bytes de JSONL. O ciclo imediato seguinte releu zero bytes de JSONL. Esse número caracteriza uma amostra desta máquina. |
+| Claude real, tempo atual | A pasta existia, mas seus arquivos estavam fora da janela de atividade. O aplicativo exibiu ausência de amostra recente. Nenhuma captura atual de cota Claude estava disponível. |
+| Claude real, retrospectivo | Um leitor independente em Node.js percorreu o histórico local. O relógio de teste foi posicionado um milissegundo depois da mensagem elegível mais recente. A soma de cinco horas dele coincidiu com a do coletor C#. A comparação passou apenas horário e total por pipe e não gravou o histórico. |
+| Processo gráfico real, atividade simulada | O executável abriu sua janela. Uma segunda execução terminou normalmente. O contador de processos do Job Object permaneceu em um processo total e um ativo durante 11 s de observação sob polling de atividade. Isso detecta inclusive filhos que iniciam e terminam entre as verificações. A janela fechou normalmente por mensagem do Windows. |
+| Interface real, dados simulados | Renderização e inspeção visual da janela WinForms, com os dois fornecedores e cotas independentes. Comandos do menu alternaram HUD, animação e posição à frente, gravaram as preferências de teste, recolheram a janela e a restauraram. A captura ilustrativa usa exclusivamente exemplos. |
+
+O teste automatizado com interface completou **24 verificações**, além do ensaio de processo. A suíte cobre leitura dividida entre rodadas, tolerância a registros incompletos, soma dos quatro componentes Claude, atualização de mensagem e duplicata entre arquivos, separação dos baldes Codex, percentual zero, renovação e expiração de cotas, cache, truncamento, linha longa, remoção de arquivo e recuperação das preferências.
+
+## Limites da evidência
+
+A cota Claude de 5 h e 7 dias e a cota Codex de 5 h foram exercitadas com dados sintéticos. Não houve chamada autenticada aos provedores nem consumo de créditos para produzir amostras. A comparação histórica do Claude valida o parser e a soma local, sem confirmar a franquia do plano.
+
+A contagem de processos cobre a execução observada no Windows desta máquina. O subsistema gráfico e a ausência de chamadas para iniciar processo no código de execução estendem essa garantia de desenho aos demais ciclos. Não houve ensaio prolongado, medida de bateria, teste em WSL ou matriz de monitores com DPI misto. Os comandos de recolher e restaurar foram exercitados pelo menu compartilhado com a bandeja. A posição do ícone na área oculta do Explorer depende da configuração do Windows.
+
+## Preparação para publicação
+
+O material do projeto contém código próprio, ícone, documentação e testes com dados fictícios. Os históricos reais, configurações do usuário, registros de autenticação e cópias dos repositórios estudados ficam fora da árvore do DUO. A pasta de build é ignorada pelo Git. O executável local está sem assinatura de distribuição. A publicação do código original conserva a reserva de direitos indicada em LICENSE.md.
+
+## Revalidação da entrega local em 7 de dezembro de 2026
+
+O build foi refeito na estação. As 24 verificações com amostras sintéticas, a renderização e o ensaio do executável gráfico passaram. No ensaio de 11 s, a segunda abertura terminou e o processo principal permaneceu sem filhos. A soma histórica do Claude coincidiu novamente com a leitura independente em Node.js.
+
+Na coleta real, o Codex forneceu tokens e cota semanal. A cota de 5 h estava ausente. O carregamento inicial leu 7.272.633 bytes e o ciclo imediatamente seguinte leu zero bytes de JSONL. O Claude encontrou a pasta de projetos, sem registro elegível na janela atual ou captura recente de cotas. As duas leituras concluíram sem erro.
+
+Após os testes, o executável portátil foi iniciado na sessão interativa do Windows com as fontes reais. Uma amostra de 15,03 s registrou 0,203 s de CPU do processo e 55,3 MiB de memória residente ao final. São medidas pontuais desta estação.
+
+## Modo compacto e interação
+
+A edição com antenas, painel recolhível e portal passou por 31 verificações automatizadas, pelo ensaio gráfico de 11 s sem processos filhos e pela comparação histórica independente do Claude. O teste abriu o aplicativo em modo compacto, diferenciou clique de arraste, conferiu a posição salva, abriu os detalhes, recolheu pelo botão do painel e exercitou o passeio, o retorno e a desativação da brincadeira. As imagens do manual foram renderizadas com amostras fictícias.
+
+Na estação, a coleta desta edição encontrou tokens e cota semanal do Codex. A leitura inicial consumiu 10.701.414 bytes e a seguinte leu zero bytes de JSONL. A janela de 5 h do Codex e as medições atuais do Claude estavam indisponíveis. Após a inicialização real do mascote, uma amostra de 15,06 s mediu 0,172 s de CPU e 49,5 MiB de memória residente ao final.
