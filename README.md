@@ -2,15 +2,17 @@
 
 Mascote de mesa para Windows. A metade laranja acompanha o Claude Code e a verde acompanha o Codex. Cada olho reage à atividade de sua própria fonte. O painel reúne tokens locais e cotas de cinco horas e sete dias quando os clientes registram essas medições.
 
-![DUO com dados ilustrativos](docs/duo-demo.png)
+![DUO no modo compacto](docs/duo-compacto.png) ![Painel do DUO com dados ilustrativos](docs/duo-demo.png)
 
 *Captura do aplicativo com valores simulados.*
 
 ## Abrir no Windows
 
 1. No pacote portátil, extraia os arquivos e abra **DUO.exe** pelo Explorador em um Windows com .NET Framework 4.8. Se você baixou o código-fonte do GitHub, execute **build.cmd** uma vez e abra **bin\DUO.exe**. O executável é portátil e pode ficar em uma pasta do usuário. Nenhum instalador, privilégio de administrador ou serviço é necessário.
-2. Arraste o alien ou o painel para posicioná-lo. Um duplo clique alterna o HUD. Passe o mouse sobre Claude ou Codex para ver o horário local da medição de tokens e das renovações disponíveis.
-3. Use o botão direito sobre o mascote ou o ícone da área de notificação para ajustar o painel, animação e opção de ficar à frente, pausar a coleta, recolher ou sair. Com o mascote em foco, **F10** abre o menu e **Esc** o recolhe. Reabrir o executável ou clicar duas vezes no ícone da bandeja traz o mascote de volta.
+2. O DUO começa só com o alien. A antena laranja indica medição do Claude Code e a verde, do Codex. Cinza indica ausência de amostra ou coleta pausada. Um ponto claro sinaliza atividade nos últimos 90 segundos. Pare o ponteiro sobre o alien para ler os tokens e as cotas disponíveis.
+3. Clique uma vez no mascote para abrir os detalhes. O botão **−** recolhe o painel e **Opções** abre as configurações. Arraste o alien ou o painel para escolher sua posição. O DUO salva o ponto onde você o soltar.
+4. Em modo compacto, após cerca de 45 segundos sem interação, o alien dá um passeio curto, mergulha em um portal pixelado e volta. Aproxime o ponteiro para interromper. Em **Opções**, desmarque **Brincar de esconde-esconde** para mantê-lo parado, ou use **Brincar agora** e afaste o ponteiro para ver o efeito.
+5. O botão direito no alien ou no ícone da bandeja também abre as configurações. Com o mascote em foco, **F10** abre o menu. **Esc** fecha o painel aberto ou recolhe o mascote compacto à bandeja. Reabrir o executável ou clicar duas vezes no ícone da bandeja traz o mascote de volta.
 
 Use o executável gráfico no dia a dia. Os scripts de compilação e teste abrem um terminal por solicitação do desenvolvedor. Para remover o DUO, use **Sair do DUO** e exclua a cópia portátil. As preferências ficam em `%LOCALAPPDATA%\DuoAlien\preferences.json`. O aplicativo inicia somente quando aberto pelo usuário.
 
