@@ -151,8 +151,25 @@ namespace Duo
                 var future = DateTime.UtcNow.AddMinutes(2);
                 for (int i = 0; i < 8; i++) f.AdvancePlay(future);
                 Check(f.Left != home.X && Screen.FromControl(f).WorkingArea.Contains(f.Bounds),"passeio dentro do monitor");
-                for (int i = 8; i < 26; i++) f.AdvancePlay(future);
-                Check(f.Location == home,"volta do portal ao ponto de partida");
+                var entrance = f.Location;
+                var area = Screen.FromControl(f).WorkingArea;
+                for (int i = 8; i < 15; i++) f.AdvancePlay(future);
+                var exit = f.Location;
+                Check(area.Contains(f.Bounds) && exit != entrance && exit != home,"saída distante dentro do mesmo monitor");
+                for (int i = 15; i < 21; i++) f.AdvancePlay(future);
+                Check(f.Location == exit,"reaparece na saída antes de correr");
+                int runFrames = 0;
+                long lastDistance = Int64.MaxValue;
+                bool approaches = true;
+                while (f.Location != home && runFrames++ < 120)
+                {
+                    f.AdvancePlay(future);
+                    long dx = f.Left - home.X, dy = f.Top - home.Y;
+                    long distance = dx*dx + dy*dy;
+                    approaches &= distance < lastDistance && area.Contains(f.Bounds);
+                    lastDistance = distance;
+                }
+                Check(approaches && runFrames >= 12 && f.Location == home,"corrida visível até o ponto exato de partida");
                 mouse("OnMouseDown",52,40); mouse("OnMouseUp",52,40);
                 Check(f.Width == 296 && f.Controls.Cast<Control>().Any(b => b.AccessibleName == "Configurações" && b.Visible),
                     "clique abre detalhes e configurações");
@@ -162,8 +179,53 @@ namespace Duo
                     bitmap.MakeTransparent(Color.Magenta); bitmap.Save(target,ImageFormat.Png);
                 }
                 var menu = f.ContextMenuStrip.Items;
+                var languageMenu = menu.OfType<ToolStripMenuItem>().Single(i => i.Text == "Idioma");
+                string[] settings = { "Configurações", "Settings", "设置", "Настройки" };
+                string[] play = { "Brincar agora", "Play now", "马上玩", "Играть сейчас" };
+                for (int i = 0; i < UiText.Codes.Length; i++)
+                {
+                    var option = (ToolStripMenuItem)languageMenu.DropDownItems[i];
+                    option.PerformClick();
+                    var saved = Preferences.Load(settingsPath);
+                    Check(saved.Language == UiText.Codes[i] && option.Checked &&
+                        languageMenu.DropDownItems.OfType<ToolStripMenuItem>().Count(item => item.Checked) == 1 &&
+                        menu.OfType<ToolStripMenuItem>().Any(item => item.Text == play[i]) &&
+                        f.Controls.OfType<Button>().Any(b => b.AccessibleName == settings[i] && b.Visible),
+                        "idioma do menu, painel e preferência: " + saved.Language);
+                    using (var restored = new Desktop(saved,cf,xf,settingsPath))
+                    {
+                        Check(restored.Text == f.Text && restored.ContextMenuStrip.Items.OfType<ToolStripMenuItem>()
+                            .Any(item => item.Text == play[i]),"idioma após reabrir: " + saved.Language);
+                        restored.Show(); restored.Close();
+                    }
+                    using (var localized = new Bitmap(f.Width,f.Height))
+                    {
+                        f.DrawToBitmap(localized,new Rectangle(Point.Empty,f.Size));
+                        localized.MakeTransparent(Color.Magenta);
+                        localized.Save(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(target)),
+                            Path.GetFileNameWithoutExtension(target)+"-"+saved.Language+".png"),ImageFormat.Png);
+                    }
+                }
+                languageMenu.DropDownItems[0].PerformClick();
                 ((Button)f.Controls.Cast<Control>().Single(b => b.AccessibleName == "Recolher painel")).PerformClick();
                 Check(f.Width == 108 && !Preferences.Load(settingsPath).Hud,"painel compacto via menu");
+                // Exercise the actual menu handler with an open menu, then the hover event
+                // Windows may send when it uncovers the mascot after the click.
+                f.ContextMenuStrip.Show(f,new Point(f.Width/2,40));
+                var start = f.Location;
+                menu.Cast<ToolStripItem>().Single(i => i.Text == "Brincar agora").PerformClick();
+                int firstX = f.Left;
+                Check(firstX != start.X,"Brincar agora começa no clique");
+                formType.GetMethod("OnMouseEnter",flags).Invoke(f,new object[] { EventArgs.Empty });
+                bool progressed = false;
+                var elapsed = Stopwatch.StartNew();
+                while (elapsed.ElapsedMilliseconds < 12000 && (!progressed || f.Location != start))
+                {
+                    Application.DoEvents();
+                    if (Math.Abs(f.Left - start.X) > Math.Abs(firstX - start.X)) progressed = true;
+                    Thread.Sleep(15);
+                }
+                Check(progressed && f.Location == start,"brincadeira manual continua sob o ponteiro e retorna");
                 menu.Cast<ToolStripItem>().Single(i => i.Text == "Brincar de esconde-esconde").PerformClick();
                 var quiet = f.Location;
                 f.AdvancePlay(future);
