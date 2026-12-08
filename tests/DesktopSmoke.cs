@@ -31,7 +31,7 @@ namespace Duo
                 uint owner; GetWindowThreadProcessId(w,out owner);
                 if (owner != pid) return true;
                 var name = new System.Text.StringBuilder(128); GetWindowText(w,name,128);
-                if (!name.ToString().StartsWith("DUO — ",StringComparison.Ordinal)) return true;
+                if (name.ToString() != "DUO" && !name.ToString().StartsWith("DUO — ",StringComparison.Ordinal)) return true;
                 result = w; return false;
             }, IntPtr.Zero);
             return result;
