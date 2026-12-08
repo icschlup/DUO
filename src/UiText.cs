@@ -52,6 +52,7 @@ namespace Duo
         ReceivingState,
         WaitingState,
         Presentation,
+        OngoingSessions, NoSessions, Now, LastSignal,
         Snooze,
         Minutes,
         Wake,
@@ -76,6 +77,10 @@ namespace Duo
         // Columns follow Codes so each phrase can be reviewed across languages.
         static readonly Dictionary<UiLabel, string[]> Phrases = new Dictionary<UiLabel, string[]> {
             { UiLabel.Title, new[] { "DUO", "DUO", "DUO", "DUO" } },
+            { UiLabel.OngoingSessions, new[] { "Sessões em andamento", "Ongoing sessions", "进行中的会话", "Активные сеансы" } },
+            { UiLabel.NoSessions, new[] { "Nenhuma sessão ativa", "No active sessions", "暂无活跃会话", "Нет активных сеансов" } },
+            { UiLabel.Now, new[] { "< 1 min", "< 1 min", "不到 1 分钟", "< 1 мин" } },
+            { UiLabel.LastSignal, new[] { "Última atividade · {0}", "Last activity · {0}", "上次活动 · {0}", "Последняя активность · {0}" } },
             { UiLabel.Snooze, new[] { "Cochilar", "Snooze", "小憩", "Отложить" } },
             { UiLabel.Minutes, new[] { "{0} min", "{0} min", "{0} 分钟", "{0} мин" } },
             { UiLabel.Wake, new[] { "Acordar agora", "Wake now", "立即唤醒", "Разбудить сейчас" } },

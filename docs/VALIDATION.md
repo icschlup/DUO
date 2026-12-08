@@ -4,6 +4,8 @@
 
 ## December 8, 2026 checks
 
+The session-list build passed **174 checks**. Synthetic logs simulated two Codex conversations and one Claude Code conversation. Tests covered ordering, latest activity, duplicate logs, click and Enter targets, pause, language switching, scrolling with a fourth session, completion, cancellation, expiry and the empty state. Navigation targets were intercepted during the test. The guide screenshots use only simulated data.
+
 The suite passed **161 checks** on the dual-monitor workstation. Tests clicked the bubble with the navigation target intercepted, matched a Claude Desktop native ID, rejected ambiguous mappings and distinguished completion from cancellation. Simulated clock advances covered the three snooze intervals, early wake and wake after full screen. Simulated revisions confirmed that detecting a change offers installation. Local monitoring and window startup were checked separately from update downloads.
 
 ## Published build, December 7, 2026

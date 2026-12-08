@@ -160,7 +160,8 @@ namespace Duo
             pause.CheckOnClick = true; pause.CheckedChanged += delegate
             {
                 EndPlay(true);
-                if (pause.Checked) polling.Stop(); else Schedule(1);
+                if (pause.Checked) { panelClock = DateTime.UtcNow; polling.Stop(); } else Schedule(1);
+                RefreshSessionPanel(DateTime.UtcNow);
                 AnimationSpeed(); Invalidate();
             };
             menu.Items.Add(pause);
@@ -180,6 +181,7 @@ namespace Duo
             menu.Items.Add(new ToolStripSeparator());
             AddCommand(UiLabel.About, delegate { ShowAbout(); });
             AddCommand(UiLabel.Quit, delegate { Close(); });
+            InitializeSessionPanel();
             ApplyLanguage();
             ContextMenuStrip = menu;
             LayoutPet(); TopMost = prefs.Pin;
@@ -201,7 +203,10 @@ namespace Duo
                 frame = (frame + 1) % 276; AdvancePlay(now);
                 Invalidate(new Rectangle(0, 0, Width, prefs.Hud ? 88 : Height));
             };
-            presentation.Tick += delegate { TickDaily(DateTime.UtcNow); CheckPresentation(); };
+            presentation.Tick += delegate {
+                var now = DateTime.UtcNow; TickDaily(now); CheckPresentation();
+                if (Visible && prefs.Hud) RefreshSessionPanel(now);
+            };
             Shown += delegate { LayoutPet(); Clamp(); Schedule(1); AnimationSpeed(); presentation.Start(); if (Sleeping(DateTime.UtcNow)) Hide(); };
             VisibleChanged += delegate { EndPlay(true); AnimationSpeed(); };
             menu.Opening += delegate { EndPlay(false); };
@@ -464,8 +469,9 @@ namespace Duo
         }
         void LayoutPet()
         {
-            ClientSize = prefs.Hud ? new Size(296, 232) : new Size(108 + 2 * HandMargin, 88);
+            ClientSize = prefs.Hud ? new Size(296,Math.Max(232,ClientSize.Height)) : new Size(108 + 2 * HandMargin, 88);
             optionsButton.Visible = collapseButton.Visible = prefs.Hud;
+            RefreshSessionPanel(DateTime.UtcNow);
         }
         void AnimationSpeed()
         {
@@ -505,6 +511,7 @@ namespace Duo
         {
             SetHint();
             var now = DateTime.UtcNow;
+            RefreshSessionPanel(now);
             AccessibleName = "DUO. Claude · " + ActivityLabel(c.State(now)) + " · " + Summary(c, true) +
                 ". Codex · " + ActivityLabel(x.State(now)) + " · " + Summary(x, false);
             tray.Text = ready ? "DUO · Claude " + Quota(c.Short) + " · Codex " + Quota(x.Short) : ui[UiLabel.TrayHint];
@@ -542,8 +549,12 @@ namespace Duo
         string ActivityLabel(PetActivity state)
         {
             if (pause.Checked) return ui[UiLabel.Paused];
-            return ui[state == PetActivity.Waiting ? UiLabel.WaitingState : state == PetActivity.Receiving ? UiLabel.ReceivingState :
-                state == PetActivity.Working ? UiLabel.WorkingState : UiLabel.IdleState];
+            return ui[StateLabel(state)];
+        }
+        static UiLabel StateLabel(PetActivity state)
+        {
+            return state == PetActivity.Waiting ? UiLabel.WaitingState : state == PetActivity.Receiving ? UiLabel.ReceivingState :
+                state == PetActivity.Working ? UiLabel.WorkingState : UiLabel.IdleState;
         }
         static Reading PollSafely(Feed feed, DateTime now)
         {
@@ -649,7 +660,7 @@ namespace Duo
             if (!prefs.Hud) return;
             using (var panel = new SolidBrush(Panel))
             {
-                g.FillRectangle(panel, 4,88,Width-8,144); g.FillRectangle(panel,0,92,Width,136);
+                g.FillRectangle(panel,4,88,Width-8,Height-88); g.FillRectangle(panel,0,92,Width,Height-96);
             }
             Label(g, "D U O", head, Bright, new Rectangle(13,92,70,23), false);
             var combined = (PetActivity)Math.Max((int)c.State(now),(int)x.State(now));

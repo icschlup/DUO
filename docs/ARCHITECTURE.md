@@ -21,6 +21,8 @@ The monitor distinguishes estimated limits, status line captures and an optional
 
 ## Operational limits
 
+For the session list, each reader groups records by verified conversation ID and uses the latest signal when transcripts are duplicated. When the ID is unavailable, the file distinguishes the row locally. Navigation still requires a verifiable identity. The panel uses the same incremental reads as the activity reactions.
+
 Each session file tracks successful completion and pending-decision deadlines. Clicking a bubble builds links only from UUIDs. For Claude Desktop, its local index must map a transcript ID to one active native record. Renewal requires two readings for the same window duration and a capture after the previous deadline. Snooze stores a UTC deadline in preferences; presentation mode still governs visibility when it expires.
 
 For installation, the public script resolves `main`, downloads that exact revision and embeds its identifier in the compiled executable. The background update check reads the public GitHub reference. Only a confirmed update starts a helper. It prepares the replacement before signalling the running instance to exit.
