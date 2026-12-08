@@ -11,7 +11,7 @@ using System.Windows.Forms;
 
 namespace Duo
 {
-    internal static class Checks
+    internal static partial class Checks
     {
         static int assertions;
         static void Check(bool condition, string name)
@@ -87,6 +87,7 @@ namespace Duo
         static void Fixtures(string root)
         {
             ActivityFixtures(root);
+            DailyFixtures(root);
             string config = Path.Combine(root,"prefs.json");
             var prefs = new Preferences { X = 80, Hud = false };
             Check(prefs.Save(config) && Preferences.Load(config).X == 80,"gravação de preferências");
@@ -372,6 +373,9 @@ namespace Duo
                 f.Location = new Point(screen.WorkingArea.Left+20,screen.WorkingArea.Top+20);
                 var before = f.Location;
                 f.CheckPresentation(); Check(!f.Visible,"oculta apenas no monitor ocupado");
+                f.StartSnooze(15,DateTime.UtcNow);
+                f.TickDaily(DateTime.UtcNow.AddMinutes(16));
+                Check(!f.Visible && Preferences.Load(settings).SnoozeUtcTicks == 0,"cochilo vencido aguarda a saída de tela cheia");
                 toggle.PerformClick(); Check(f.Visible && !Preferences.Load(settings).PresentationMode,"desativar restaura e salva");
                 toggle.PerformClick(); f.CheckPresentation();
                 slide.Bounds = new Rectangle(screen.WorkingArea.Location,new Size(320,200));
@@ -392,6 +396,7 @@ namespace Duo
         {
             LiveReactionFixture(root);
             ReactionFrames(target);
+            NoticePreview(target);
             var now = DateTime.UtcNow;
             string dir = Directory.CreateDirectory(Path.Combine(root,"preview")).FullName;
             string codes = Directory.CreateDirectory(Path.Combine(root,"preview-x")).FullName;
@@ -412,6 +417,7 @@ namespace Duo
                 f.Show(); var wait = Stopwatch.StartNew();
                 while (wait.ElapsedMilliseconds < 1200) { Application.DoEvents(); Thread.Sleep(15); }
                 CheckHandsAndScreens(f,settingsPath);
+                CheckDailyMenu(f,settingsPath,root);
                 int compactWidth = 108 + 2 * Desktop.HandMargin;
                 Check(f.Width == compactWidth,"início somente com o mascote");
                 var formType = typeof(Control);
@@ -520,7 +526,7 @@ namespace Duo
                         {
                             var layout = dialog.Controls.OfType<TableLayoutPanel>().Single();
                             var texts = layout.Controls.OfType<Label>().Where(label => label.Visible).Select(label => label.Text).ToArray();
-                            creditVisible = texts.Contains(ui[UiLabel.Author] + " · Iago (bIGboSs) Schlup");
+                            creditVisible = texts.Contains("DUO") && texts.Contains(ui[UiLabel.Author] + " · Iago (bIGboSs) Schlup");
                             sourcesVisible = texts.Contains(ui[UiLabel.CodexHelp]) && texts.Contains(ui[UiLabel.ClaudeHelp]);
                             if (i == 0)
                                 using (var capture = new Bitmap(dialog.Width,dialog.Height))

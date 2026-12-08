@@ -1,4 +1,4 @@
-# DUO — Alien de código
+# DUO
 
 **Português (Brasil)** · [English](README.en.md)
 
@@ -49,6 +49,21 @@ Ative **Opções → Animar mascote** para ver o que acontece quando Claude Code
 **Processando** indica trabalho em andamento. O retorno de uma ferramenta pode manter uma sessão ativa. Quando uma sessão termina ou é cancelada, as demais continuam com seus próprios estados. Se faltar o evento de encerramento, a atividade expira após dez minutos sem novos sinais. As brincadeiras automáticas esperam pelo repouso. Para manter apenas as reações de atividade, deixe **Animar mascote** ligado e desmarque **Brincar de esconde-esconde**.
 
 ## Abrir no Windows
+
+### Decisões, conclusão e renovação
+
+- **Abrir a decisão.** Passe o mouse no balão para ver o serviço e há quantos minutos a sessão espera. Clique nele, ou use **Abrir sessão pendente** no menu. Se houver mais de uma conversa, escolha pelo serviço e pelo início do identificador. Se houver uma única janela de terminal com o UUID completo da sessão no título, o DUO tenta trazê-la à frente. No Codex Desktop, usa o link da conversa local. No Claude Desktop, procura a correspondência entre a sessão do Claude Code e o identificador nativo do Desktop. Se o cliente não estiver registrado ou faltar uma correspondência única (por exemplo, uma sessão exclusiva do terminal), o DUO informa como localizar a conversa original. A decisão é sempre respondida no cliente.
+- **Tarefa concluída.** Por quatro segundos, DUO faz continência, HAL fecha a íris e Byte se espreguiça. A comemoração acompanha o registro de um turno concluído. Cancelamentos e erros não a disparam, e uma decisão pendente tem prioridade.
+- **Cota renovada.** A mão do serviço brilha por seis segundos quando uma leitura posterior ao prazo traz uma nova janela de 5 h ou 7 dias. Apenas atingir a hora indicada no relógio não confirma uma renovação.
+- **Cochilar.** No menu do mascote ou da bandeja, escolha **Cochilar → 15, 30 ou 60 min**. O horário de retorno fica salvo e a coleta continua conforme a opção de pausa. **Acordar agora** antecipa o retorno. Se o prazo vencer durante uma apresentação no monitor do mascote, ele espera a tela cheia terminar.
+
+![DUO fazendo continência, HAL fechando a íris e Byte se espreguiçando](docs/completion.gif)
+
+### Atualizações pelo GitHub
+
+O DUO instalado consulta a revisão pública de `icschlup/DUO` cerca de 30 segundos após abrir e depois a cada seis horas. Se o GitHub estiver indisponível, tenta novamente após uma hora. Quando a revisão de `main` muda, inclusive por documentação, aparece **Atualizar agora…** no menu. O aviso da bandeja evita repetir a mesma revisão. Em **Verificar atualizações**, você também pode consultar manualmente. Desmarque **Procurar atualizações automaticamente** se preferir o modo manual.
+
+Após sua confirmação, o instalador baixa e compila a revisão específica antes de fechar o mascote. Ele atualiza a instalação por usuário e reabre o DUO com as preferências existentes. A consulta periódica envia ao GitHub uma solicitação pública de versão. Os registros, identificadores de sessão, prompts, cotas e credenciais ficam fora dessa solicitação. Uma cópia portátil sem revisão identificada oferece a migração para a instalação oficial na consulta manual.
 
 **Aguardando você** tem prioridade enquanto houver uma decisão explícita pendente. No Claude Code, o DUO reconhece as ferramentas de pergunta e aprovação de plano (`AskUserQuestion` e `ExitPlanMode`). No Codex, reconhece pedidos estruturados de aprovação, permissão ou resposta quando o cliente os grava no histórico. A reação termina com o resultado correspondente, o encerramento do turno ou a expiração após dez minutos. Responda no próprio cliente. Algumas versões exibem uma confirmação somente na interface, fora dos arquivos que o DUO acompanha.
 
@@ -110,6 +125,6 @@ Feche o DUO antes do build e do teste de desktop. Para `--preview`, indique um c
 
 ## Privacidade e distribuição
 
-A coleta ocorre dentro do executável. O DUO abre os JSONL em modo de leitura compartilhada, descarta o conteúdo das mensagens após o processamento de cada linha e guarda em memória os valores necessários para o HUD. O arquivo de preferências contém somente posição e escolhas de exibição. Sem conexão de rede, instalação de hooks, execução de CLI ou leitura de arquivos de autenticação pelo aplicativo. Dados locais de contas, projetos e conversas não fazem parte do projeto.
+A coleta de uso ocorre dentro do executável e lê os JSONL locais em modo compartilhado. O DUO guarda em memória os dados necessários para o painel e para encontrar uma sessão pendente. O arquivo de preferências guarda as escolhas do usuário, a posição, o prazo do cochilo e o controle dos avisos de atualização. Ao clicar no balão, somente o identificador da sessão é encaminhado ao cliente registrado no Windows. O monitoramento dispensa chamadas aos provedores, instalação de hooks e leitura de arquivos de autenticação.
 
 Qualquer pessoa ou empresa pode usar, modificar e compartilhar gratuitamente o DUO, inclusive para uso interno. A comercialização ou venda do DUO e de versões modificadas é proibida. [Licença do DUO](LICENSE.md) · [Créditos das referências](THIRD_PARTY_NOTICES.md)

@@ -58,6 +58,8 @@ namespace Duo
     {
         internal long? Tokens;
         internal DateTime Activity, Captured, PromptAt, BusyUntil, WaitingUntil;
+        internal DateTime CompletedAt;
+        internal readonly List<PendingSession> Sessions = new List<PendingSession>();
         internal Window Short, Week;
         internal bool Partial, Missing, Fault;
         internal bool RecentUsage(DateTime now) { return Activity != DateTime.MinValue && now >= Activity && now - Activity < TimeSpan.FromSeconds(90); }
@@ -86,7 +88,10 @@ namespace Duo
         internal long? Tokens;
         internal Window Short, Week;
         internal DateTime SignalAt, PromptAt, BusyUntil;
+        internal DateTime CompletedAt;
         internal string TurnId;
+        internal Guid SessionId;
+        internal bool ConflictingSession;
         internal readonly Dictionary<string, DateTime> Requests = new Dictionary<string, DateTime>();
         internal readonly MemoryStream Line = new MemoryStream();
         internal readonly Dictionary<string, Entry> Entries = new Dictionary<string, Entry>();
@@ -247,14 +252,19 @@ namespace Duo
             }
             result.Short = Window.Fresh(result.Short, result.Captured, now);
             result.Week = Window.Fresh(result.Week, result.Captured, now);
-            foreach (var cursor in files.Values)
+            foreach (var file in files)
             {
+                var cursor = file.Value;
+                if (cursor.CompletedAt > result.CompletedAt) result.CompletedAt = cursor.CompletedAt;
                 if (cursor.PromptAt > result.PromptAt) result.PromptAt = cursor.PromptAt;
                 if (cursor.BusyUntil > result.BusyUntil) result.BusyUntil = cursor.BusyUntil;
                 foreach (string id in cursor.Requests.Where(p => p.Value <= now).Select(p => p.Key).ToArray())
                     cursor.Requests.Remove(id);
                 foreach (var until in cursor.Requests.Values)
                     if (until > result.WaitingUntil) result.WaitingUntil = until;
+                if (cursor.Requests.Count > 0)
+                    result.Sessions.Add(new PendingSession(claude,file.Key,cursor.Requests.Values.Min().AddMinutes(-10),
+                        cursor.Requests.Values.Max(),cursor.SessionId,cursor.ConflictingSession));
             }
             return result;
         }
@@ -293,7 +303,8 @@ namespace Duo
             if (!(claude ? HasField(bytes,size,ClaudeMarker) || HasField(bytes,size,UserMarker) ||
                 HasField(bytes,size,AssistantMarker) || HasField(bytes,size,DurationMarker) : HasField(bytes,size,EventMarker) ||
                 (c.Requests.Count != 0 && HasField(bytes,size,CallOutputMarker)) ||
-                HasField(bytes,size,QuestionMarker) || HasField(bytes,size,QualifiedQuestionMarker))) return;
+                HasField(bytes,size,QuestionMarker) || HasField(bytes,size,QualifiedQuestionMarker) ||
+                HasField(bytes,size,SessionMarker))) return;
             string line = Encoding.UTF8.GetString(bytes, 0, size);
             object record;
             try { record = json.DeserializeObject(line.TrimStart('\uFEFF')); }
@@ -302,6 +313,14 @@ namespace Duo
             DateTime when = Fields.Time(record);
             if (when == DateTime.MinValue || when > now.AddSeconds(2)) return;
             string type = Fields.Get(record, "type") as string;
+            string session = claude ? Fields.Get(record,"sessionId") as string :
+                type == "session_meta" ? Fields.Get(Fields.Get(record,"payload"),"id") as string : null;
+            Guid sessionId;
+            if (Guid.TryParseExact(session,"D",out sessionId))
+            {
+                if (c.SessionId != Guid.Empty && c.SessionId != sessionId) c.ConflictingSession = true;
+                c.SessionId = sessionId;
+            }
             if (when > now.AddMinutes(-10))
                 TrackActivity(c, record, type, when > now ? now : when);
             if (when > now) return;
@@ -375,6 +394,9 @@ namespace Duo
                                 AwaitDecision(c,Fields.Get(b,"id"),when);
                         }
                     string stop = Fields.Get(msg,"stop_reason") as string;
+                    if ((stop == "end_turn" || stop == "stop_sequence") && !Object.Equals(Fields.Get(record,"isApiErrorMessage"),true) &&
+                        !Object.Equals(Fields.Get(record,"isSidechain"),true) && !Object.Equals(Fields.Get(record,"isMeta"),true))
+                        c.CompletedAt = when;
                     finished = Object.Equals(Fields.Get(record,"isApiErrorMessage"),true) ||
                         (stop != null && stop != "tool_use" && stop != "pause_turn");
                     progress = !finished;
@@ -399,6 +421,7 @@ namespace Duo
                 prompt = kind == "user_message" || kind == "task_started" || kind == "turn_started";
                 finished = kind == "task_complete" || kind == "turn_complete" || kind == "turn_aborted";
                 if (id != null && c.TurnId != null && id != c.TurnId && !prompt) return;
+                if (kind == "task_complete" || kind == "turn_complete") c.CompletedAt = when;
                 if ((kind == "task_started" || kind == "turn_started") && (id == null || id != c.TurnId))
                     c.Requests.Clear();
                 if (kind == "exec_approval_request" || kind == "apply_patch_approval_request" ||
@@ -433,7 +456,8 @@ namespace Duo
             UserMarker = Encoding.ASCII.GetBytes("\"user\""), AssistantMarker = Encoding.ASCII.GetBytes("\"assistant\""),
             DurationMarker = Encoding.ASCII.GetBytes("\"turn_duration\""), EventMarker = Encoding.ASCII.GetBytes("\"event_msg\""),
             CallOutputMarker = Encoding.ASCII.GetBytes("\"function_call_output\""), QuestionMarker = Encoding.ASCII.GetBytes("\"request_user_input\""),
-            QualifiedQuestionMarker = Encoding.ASCII.GetBytes("\"functions.request_user_input\"");
+            QualifiedQuestionMarker = Encoding.ASCII.GetBytes("\"functions.request_user_input\""),
+            SessionMarker = Encoding.ASCII.GetBytes("\"session_meta\"");
         static bool HasField(byte[] bytes, int size, byte[] marker)
         {
             int start = 0;

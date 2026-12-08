@@ -2,6 +2,10 @@
 
 [Português (Brasil)](VALIDACAO.md) · **English** · [Build and test commands](../README.en.md#build-and-test)
 
+## December 8, 2026 checks
+
+The suite passed **161 checks** on the dual-monitor workstation. Tests clicked the bubble with the navigation target intercepted, matched a Claude Desktop native ID, rejected ambiguous mappings and distinguished completion from cancellation. Simulated clock advances covered the three snooze intervals, early wake and wake after full screen. Simulated revisions confirmed that detecting a change offers installation. Local monitoring and window startup were checked separately from update downloads.
+
 ## Published build, December 7, 2026
 
 The **Waiting for you** build passed **135 checks** on the dual-monitor workstation. Real WinForms windows covered each display in an isolated test desktop. The suite checked hiding, restoration at the original position, visibility on the other display, an ordinary maximized window and manual tray hiding. Mouse movement exercised each hand's tooltip, including a 0% weekly quota with its local reset date. Synthetic session records exercised approvals, concurrent requests, matching replies, cancellation and expiry. All twelve mascot/state combinations were rendered.

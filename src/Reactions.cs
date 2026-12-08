@@ -64,6 +64,48 @@ namespace Duo
             g.FillRectangle(Visor,28,4+lift,1,1);
             g.FillRectangle(Visor,27,6+lift,1,1);
         }
+        internal static Rectangle BubbleBounds(int x,int frame,Reading left,Reading right,DateTime now)
+        {
+            int bob = (left.Working(now) || right.Working(now)) ? (frame%6)/3 : (frame%12)/6;
+            return new Rectangle(x+24*3,(bob+1+(frame%12 < 6 ? 0 : 1))*3,8*3,8*3);
+        }
+        internal static void Celebrate(Graphics g,int x,int frame,string mascot)
+        {
+            var state = g.Save();
+            g.TranslateTransform(x,0);
+            g.ScaleTransform(3,3);
+            int beat = (frame/2)%4;
+            if (mascot == "hal")
+            {
+                g.FillRectangle(LensRim,13,5,7,7);
+                g.FillRectangle(LensCore,14,7+beat/2,5,Math.Max(1,4-beat));
+            }
+            else if (mascot == "byte")
+            {
+                g.FillRectangle(Brushes.SlateBlue,5,22,22,3);
+                g.FillRectangle(Brushes.Thistle,3-beat,20,8,3);
+                g.FillRectangle(Brushes.Thistle,21,20,8+beat,3);
+                g.FillRectangle(Brushes.Ivory,2-beat,20,3,2);
+                g.FillRectangle(Brushes.Ivory,26+beat,20,3,2);
+            }
+            else
+            {
+                g.FillRectangle(RightLight,25,12,3,8);
+                g.FillRectangle(RightLight,20,10,8,3);
+                g.FillRectangle(Brushes.Ivory,19,10,3,2);
+            }
+            g.FillRectangle(Brushes.PaleTurquoise,24+beat,4,2,2);
+            g.FillRectangle(Brushes.Gold,5-beat,6,2,2);
+            g.Restore(state);
+        }
+        internal static void RenewHand(Graphics g,int x,int y,int frame,bool left)
+        {
+            int rise = (frame%8)*2;
+            Brush glow = left ? LeftLight : RightLight;
+            g.FillRectangle(glow,x,y-rise,3,6);
+            g.FillRectangle(glow,x-2,y+2-rise,7,2);
+            g.FillRectangle(Brushes.Ivory,x+6,y-4-rise,2,2);
+        }
         static void Keyboard(Graphics g,int frame,Brush caseColor,Brush light,Brush leftHand,Brush rightHand)
         {
             g.FillRectangle(Ink,3,19,26,8);

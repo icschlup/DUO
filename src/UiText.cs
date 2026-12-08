@@ -52,6 +52,20 @@ namespace Duo
         ReceivingState,
         WaitingState,
         Presentation,
+        Snooze,
+        Minutes,
+        Wake,
+        OpenDecision,
+        SessionUnavailable,
+        AutoUpdate,
+        CheckUpdate,
+        InstallUpdate,
+        Checking,
+        Updating,
+        UpToDate,
+        UpdateFound,
+        UpdateFailed,
+        UpdateConfirm,
         QuotaUsed
     }
 
@@ -61,7 +75,21 @@ namespace Duo
         internal static readonly string[] Names = { "Português (Brasil)", "English", "简体中文", "Русский" };
         // Columns follow Codes so each phrase can be reviewed across languages.
         static readonly Dictionary<UiLabel, string[]> Phrases = new Dictionary<UiLabel, string[]> {
-            { UiLabel.Title, new[] { "DUO — Alien de código", "DUO — Code alien", "DUO — 代码外星人", "DUO — Инопланетный кодер" } },
+            { UiLabel.Title, new[] { "DUO", "DUO", "DUO", "DUO" } },
+            { UiLabel.Snooze, new[] { "Cochilar", "Snooze", "小憩", "Отложить" } },
+            { UiLabel.Minutes, new[] { "{0} min", "{0} min", "{0} 分钟", "{0} мин" } },
+            { UiLabel.Wake, new[] { "Acordar agora", "Wake now", "立即唤醒", "Разбудить сейчас" } },
+            { UiLabel.OpenDecision, new[] { "Abrir sessão pendente", "Open pending session", "打开待处理会话", "Открыть ожидающий сеанс" } },
+            { UiLabel.SessionUnavailable, new[] { "Abra a sessão original no seu cliente. O DUO não encontrou um vínculo único com a janela dessa conversa.", "Open the original session in your client. DUO could not identify a unique desktop link for this conversation.", "请在客户端打开原会话。DUO 无法确定此会话的唯一桌面链接。", "Откройте исходный сеанс в клиенте. DUO не нашёл однозначную ссылку на эту беседу." } },
+            { UiLabel.AutoUpdate, new[] { "Procurar atualizações automaticamente", "Automatically check for updates", "自动检查更新", "Автоматически проверять обновления" } },
+            { UiLabel.CheckUpdate, new[] { "Verificar atualizações", "Check for updates", "检查更新", "Проверить обновления" } },
+            { UiLabel.InstallUpdate, new[] { "Atualizar agora…", "Update now…", "立即更新…", "Обновить сейчас…" } },
+            { UiLabel.Checking, new[] { "Verificando…", "Checking…", "正在检查…", "Проверка…" } },
+            { UiLabel.Updating, new[] { "Preparando atualização…", "Preparing update…", "正在准备更新…", "Подготовка обновления…" } },
+            { UiLabel.UpToDate, new[] { "Você já está usando a edição publicada.", "You are running the published build.", "已是发布版本。", "Установлена опубликованная сборка." } },
+            { UiLabel.UpdateFound, new[] { "Há uma edição do DUO disponível no GitHub. Abra o menu da bandeja e escolha Atualizar agora.", "A DUO build is available on GitHub. Open the tray menu and choose Update now.", "GitHub 上有可用的 DUO 版本。请在托盘菜单中选择立即更新。", "На GitHub доступна сборка DUO. Выберите «Обновить сейчас» в меню трея." } },
+            { UiLabel.UpdateFailed, new[] { "Não foi possível consultar ou iniciar a atualização. Confira o acesso ao GitHub e tente novamente.", "Could not check for or start the update. Check your connection to GitHub and try again.", "无法检查或启动更新。请检查与 GitHub 的连接后重试。", "Не удалось проверить или начать обновление. Проверьте доступ к GitHub и повторите попытку." } },
+            { UiLabel.UpdateConfirm, new[] { "Instalar a edição publicada do DUO neste perfil do Windows? O mascote será reaberto quando a instalação terminar.", "Install the published DUO build in this Windows profile? The mascot will reopen when installation finishes.", "要为此 Windows 用户安装已发布的 DUO 版本吗？安装完成后吉祥物会重新打开。", "Установить опубликованную сборку DUO для этого пользователя Windows? Маскот откроется после установки." } },
             { UiLabel.TrayHint, new[] { "DUO · Clique direito para opções", "DUO · Right-click for options", "DUO · 右键打开选项", "DUO · Щёлкните правой кнопкой для настройки" } },
             { UiLabel.Show, new[] { "Mostrar mascote", "Show mascot", "显示吉祥物", "Показать маскота" } },
             { UiLabel.Hide, new[] { "Recolher à bandeja", "Hide in tray", "收起到托盘", "Свернуть в трей" } },
