@@ -55,6 +55,14 @@ Enable **Options → Animate mascot** to see what happens when Claude Code or Co
 
 ### Controls
 
+#### Ongoing sessions
+
+Click the mascot to expand the panel. Each active Codex or Claude Code conversation has its own row with the provider, the end of the session ID, the activity state and the time since its last signal. The project folder name appears when the client records it. **Waiting for you** conversations come first. Within each group the newest activity appears first.
+
+Click a row or select it with the keyboard and press **Enter** to open that conversation. DUO uses the same verified session target as the decision bubble. Up to three rows are visible at once. Scroll for more. Sessions leave the list when they finish, are cancelled or expire. **Pause monitoring** freezes the list and disables opening rows until monitoring resumes.
+
+![Two Codex conversations and one Claude Code conversation with sample data](docs/sessions.png)
+
 **Open a pending decision.** Hover over the question bubble for the provider and minutes spent waiting. Click it or select **Open pending session**. When more than one conversation needs attention, choose by provider and short ID. DUO first looks for a single terminal window whose title contains the complete session UUID. Codex Desktop uses its local thread link. For Claude Desktop, DUO matches the Claude Code transcript ID to the native desktop session. If the client is unavailable or the mapping is missing or ambiguous (for example, a terminal-only session), DUO identifies the original session for you. Answer in the client.
 
 **Task completed.** For four seconds, DUO salutes, HAL closes its iris and Byte stretches. A successful recorded turn completion triggers the animation. Aborts and errors do not. A pending decision takes priority.

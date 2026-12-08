@@ -84,6 +84,14 @@ Use o executável gráfico no dia a dia. Os scripts de compilação e teste abre
 
 ## Como ler o painel
 
+### Sessões em andamento
+
+Clique no mascote para expandir o painel. Cada conversa ativa do Codex ou do Claude Code ganha uma linha com o serviço, o final do identificador, o estado e o tempo desde o último sinal. Quando o cliente informa a pasta de trabalho, aparece também o nome da pasta. Conversas **Aguardando você** ficam no topo. Dentro de cada grupo, a mais recente aparece primeiro.
+
+Clique em uma linha para abrir aquela conversa ou selecione-a com o teclado e pressione **Enter**. O DUO usa o mesmo vínculo verificado do balão de decisão. A lista exibe até três linhas de uma vez, com rolagem para as demais. Conclusão, cancelamento ou expiração retiram a conversa da lista. **Pausar coleta** congela a lista e desativa a abertura até a retomada.
+
+![Duas conversas do Codex e uma do Claude Code com dados simulados](docs/sessoes.png)
+
 | Campo | Origem e significado |
 | --- | --- |
 | Percentuais junto às mãos | O lado laranja mostra a cota usada do Claude e o verde mostra a do Codex. Cada lado prioriza a janela de 5 horas e usa a de 7 dias quando só a semanal está disponível. Sem uma medição válida, a mão fica vazia. Uma medição de 0% aparece normalmente. |
