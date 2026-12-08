@@ -2,6 +2,10 @@
 
 **Português (Brasil)** · [English](VALIDATION.md)
 
+## Verificações de 8 de dezembro de 2026
+
+A suíte passou em **161 verificações** nesta estação com dois monitores. Foram exercitados o clique real do balão com destino de navegação interceptado, a escolha do ID nativo do Claude Desktop, a recusa de mapeamentos ambíguos e os sinais distintos de conclusão e cancelamento. Os testes avançaram o relógio para verificar os três cochilos, o despertar antecipado e o retorno após tela cheia. Também compararam revisões simuladas e confirmaram que detectar uma mudança oferece a instalação. A coleta e a abertura da janela foram verificadas separadamente do download de atualizações.
+
 ## Edição publicada em 7 de dezembro de 2026
 
 A edição com **Aguardando você** passou em **135 verificações** na estação com dois monitores. Em uma área de testes separada, janelas WinForms reais ocuparam cada monitor. A suíte verificou o recolhimento, a restauração na mesma posição, a permanência no outro monitor, a janela comum maximizada e o recolhimento manual. A dica de cada mão foi acionada pelo evento de movimento do mouse, incluindo o caso de cota semanal em 0% com data local de renovação. Registros sintéticos exercitaram a aprovação, pedidos simultâneos, respostas correspondentes, cancelamento e expiração. As doze combinações de mascote e estado foram renderizadas.

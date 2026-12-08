@@ -21,6 +21,10 @@ The monitor distinguishes estimated limits, status line captures and an optional
 
 ## Operational limits
 
+Each session file tracks successful completion and pending-decision deadlines. Clicking a bubble builds links only from UUIDs. For Claude Desktop, its local index must map a transcript ID to one active native record. Renewal requires two readings for the same window duration and a capture after the previous deadline. Snooze stores a UTC deadline in preferences; presentation mode still governs visibility when it expires.
+
+For installation, the public script resolves `main`, downloads that exact revision and embeds its identifier in the compiled executable. The background update check reads the public GitHub reference. Only a confirmed update starts a helper. It prepares the replacement before signalling the running instance to exit.
+
 DUO correlates explicit decision requests and their results by identifier within each session file. Waiting takes priority over receiving or processing. Each hand reuses the selected quota reading for its reset tooltip and hit area. Presentation detection examines visible windows in stacking order on the mascot's monitor, excludes the desktop shell and DUO's own windows, and tracks automatic hiding separately from manual tray use.
 
 The activity tracker keeps timestamps per session file. That lets one session finish while another continues. The panel gives a recent incoming request priority over processing, and processing priority over idle. Automatic play yields to activity, while manually selected play can run to completion. Token and quota tracking keep their own freshness rules.
