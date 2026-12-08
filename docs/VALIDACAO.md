@@ -4,6 +4,8 @@
 
 ## Verificações de 8 de dezembro de 2026
 
+Com o painel de sessões, a suíte passou em **174 verificações**. Arquivos sintéticos simularam duas conversas do Codex e uma do Claude Code. A suíte conferiu ordenação, horário do último sinal, deduplicação, destino do clique e do Enter, pausa, troca de idioma, rolagem com uma quarta sessão, desaparecimento após conclusão ou cancelamento, expiração e estado vazio. Os links foram interceptados durante o ensaio de navegação. As capturas dos guias usam somente dados simulados.
+
 A suíte passou em **161 verificações** nesta estação com dois monitores. Foram exercitados o clique real do balão com destino de navegação interceptado, a escolha do ID nativo do Claude Desktop, a recusa de mapeamentos ambíguos e os sinais distintos de conclusão e cancelamento. Os testes avançaram o relógio para verificar os três cochilos, o despertar antecipado e o retorno após tela cheia. Também compararam revisões simuladas e confirmaram que detectar uma mudança oferece a instalação. A coleta e a abertura da janela foram verificadas separadamente do download de atualizações.
 
 ## Edição publicada em 7 de dezembro de 2026

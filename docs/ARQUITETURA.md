@@ -31,6 +31,8 @@ O monitor distingue limites calculados, captura da statusline e consulta OAuth e
 
 ## Limites operacionais
 
+Para o painel de sessões, cada leitor reúne os sinais por identificador de conversa verificado e usa o sinal mais recente quando há cópias do histórico. Quando falta um identificador confiável, o arquivo distingue a linha localmente. A navegação continua exigindo uma identidade verificável. O painel usa a mesma coleta incremental que alimenta as reações do mascote.
+
 O arquivo de cada sessão conserva o horário de conclusão e os prazos das decisões pendentes. O clique no balão monta apenas links com identificadores UUID. Para o Claude Desktop, o índice local precisa relacionar o ID da transcrição a um único registro ativo. A renovação exige duas leituras da mesma duração e uma captura posterior ao prazo anterior. O cochilo usa um prazo UTC nas preferências; ao vencer, a visibilidade ainda segue o modo apresentação.
 
 Para atualizar, o instalador público resolve a revisão de `main`, baixa o arquivo dessa revisão e incorpora o identificador ao executável compilado. A verificação do aplicativo consulta a referência pública do GitHub em segundo plano. Apenas a instalação confirmada inicia um processo auxiliar. Ele prepara o novo binário antes de sinalizar à instância que pode encerrar.
