@@ -394,6 +394,7 @@ namespace Duo
         }
         static void Preview(string root, string target)
         {
+            OngoingPanel(root,target);
             LiveReactionFixture(root);
             ReactionFrames(target);
             NoticePreview(target);

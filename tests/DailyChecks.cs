@@ -64,7 +64,7 @@ namespace Duo
             var index = Path.Combine(root,"desktop-index");
             var account=Directory.CreateDirectory(Path.Combine(index,"org","account")).FullName;
             var native="local_"+Guid.NewGuid().ToString("D");
-            var claude=new PendingSession(true,uuid+".jsonl",now,now.AddMinutes(10));
+            var claude=new LocalSession(true,uuid+".jsonl",now,now.AddMinutes(10));
             Check(claude.Link(index) == null,"sem mapa não abre outra sessão");
             Action<string> mapping = name => File.WriteAllText(Path.Combine(account,name+".json"),
                 "{\"sessionId\":\""+name+"\",\"cliSessionId\":\""+uuid+"\"}");
@@ -72,7 +72,7 @@ namespace Duo
             Check(claude.Link(index) == "claude://claude.ai/epitaxy/"+native,"Claude usa o ID nativo correto");
             mapping("local_"+Guid.NewGuid().ToString("D"));
             Check(claude.Link(index) == null,"mapa ambíguo não dispara navegação");
-            Check(new PendingSession(false,uuid+".jsonl",now,now.AddMinutes(10),Guid.NewGuid()).Link(null) == null,
+            Check(new LocalSession(false,uuid+".jsonl",now,now.AddMinutes(10),Guid.NewGuid()).Link(null) == null,
                 "ID de arquivo divergente não abre outra conversa");
             Check(!Updates.Valid("main") && !Updates.Valid(new string('a',40)+" injected") &&
                 Updates.Valid(new string('a',40)),"somente revisão GitHub de 40 dígitos hexadecimais");
@@ -105,7 +105,7 @@ namespace Duo
             var now=DateTime.UtcNow;
             string uuid=Guid.NewGuid().ToString("D");
             var r=new Reading { WaitingUntil=now.AddMinutes(10) };
-            r.Sessions.Add(new PendingSession(false,uuid+".jsonl",now,r.WaitingUntil));
+            r.Sessions.Add(new LocalSession(false,uuid+".jsonl",now,r.WaitingUntil));
             field.SetValue(f,r);
             string launched=null; var savedLaunch=f.LaunchSession;
             f.LaunchSession=s=>launched=s;
