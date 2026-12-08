@@ -1,4 +1,4 @@
-# DUO — Code alien
+# DUO
 
 [Português (Brasil)](README.md) · **English**
 
@@ -54,6 +54,18 @@ Enable **Options → Animate mascot** to see what happens when Claude Code or Co
 **Processing** indicates ongoing work. A tool result can keep a session active. When one session finishes or is cancelled, other sessions keep their own states. If the final event is missing, activity expires after ten minutes without a new signal. Automatic play waits until sessions are idle. To keep activity reactions only, leave **Animate mascot** on and turn off **Play hide-and-seek**.
 
 ### Controls
+
+**Open a pending decision.** Hover over the question bubble for the provider and minutes spent waiting. Click it or select **Open pending session**. When more than one conversation needs attention, choose by provider and short ID. DUO first looks for a single terminal window whose title contains the complete session UUID. Codex Desktop uses its local thread link. For Claude Desktop, DUO matches the Claude Code transcript ID to the native desktop session. If the client is unavailable or the mapping is missing or ambiguous (for example, a terminal-only session), DUO identifies the original session for you. Answer in the client.
+
+**Task completed.** For four seconds, DUO salutes, HAL closes its iris and Byte stretches. A successful recorded turn completion triggers the animation. Aborts and errors do not. A pending decision takes priority.
+
+**Quota renewed.** The provider's hand sparkles for six seconds when a fresh reading after the previous reset confirms a later five-hour or seven-day window. The clock reaching the reset time alone does not trigger it.
+
+**Snooze.** From the mascot or tray menu, select **Snooze → 15, 30 or 60 min**. DUO saves the deadline and monitoring continues unless paused separately. **Wake now** ends the snooze early. If the deadline falls during a full-screen presentation on the mascot's monitor, DUO returns when full screen ends.
+
+![DUO saluting, HAL closing its iris and Byte stretching](docs/completion.gif)
+
+**Updates.** The installed app checks the public GitHub revision of `icschlup/DUO` about 30 seconds after startup, then every six hours. A failed check is retried after one hour. Any change to `main`, including a documentation update, makes **Update now…** available. DUO avoids repeating the same revision's tray notification. Use **Check for updates** for a manual check or turn off **Automatically check for updates**. After confirmation, the installer downloads and builds the selected revision before closing the mascot, updates the per-user installation and reopens it with your preferences. A portable build with no recorded revision offers installation of the official build on a manual check.
 
 **Waiting for you** takes priority while an explicit decision is pending. Claude Code records questions and plan approvals through `AskUserQuestion` and `ExitPlanMode`. DUO also recognizes structured Codex approval, permission and input requests when the client writes them to its session logs. A matching result, turn completion or a ten-minute timeout clears the request. Answer in the original client. Some clients show confirmations only in their own UI, outside the files DUO reads.
 
@@ -112,4 +124,4 @@ For the desktop test, quit DUO first. For previews, choose a writable destinatio
 
 Anyone, including a business, can use, modify and share DUO free of charge. Internal business use is permitted. Commercialization or sale of DUO and modified versions is prohibited. [License terms](LICENSE.md#english)
 
-The collector reads shared JSONL files inside the GUI process. It keeps usage aggregates in memory and writes only preferences to disk. Monitoring runs locally without network calls, CLI launches, credential-file access or automatic hook installation. The portable executable is unsigned. [DUO rights](LICENSE.md#english) · [Third-party notices](THIRD_PARTY_NOTICES.md#english)
+The collector reads shared local JSONL files inside the GUI process and keeps usage and pending-session data in memory. Preferences include the mascot's position, snooze deadline and update notification state. Clicking a bubble passes a session identifier to the registered desktop client. The GitHub update check requests only the public repository revision. It does not send session IDs, prompts, quotas or credentials. Local usage monitoring requires no provider calls, authentication-file access or hook installation. The portable executable is unsigned. [DUO rights](LICENSE.md#english) · [Third-party notices](THIRD_PARTY_NOTICES.md#english)
