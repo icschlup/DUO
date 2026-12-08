@@ -7,13 +7,17 @@ using System.Web.Script.Serialization;
 
 namespace Duo
 {
-    internal sealed class PendingSession
+    internal sealed class LocalSession
     {
         internal readonly bool Claude;
         internal readonly Guid Id;
         internal readonly DateTime Since, Until;
+        internal readonly DateTime LastActivity, BusyUntil, PromptAt;
+        internal readonly string Key, Project;
         internal string Provider { get { return Claude ? "Claude Code" : "Codex"; } }
-        internal PendingSession(bool claude,string path,DateTime since,DateTime until,Guid recorded = default(Guid),bool conflicting = false)
+        internal LocalSession(bool claude,string path,DateTime since,DateTime until,Guid recorded = default(Guid),bool conflicting = false,
+            DateTime lastActivity = default(DateTime),DateTime busyUntil = default(DateTime),DateTime promptAt = default(DateTime),
+            string project = null)
         {
             Claude = claude; Since = since; Until = until;
             string name = Path.GetFileNameWithoutExtension(path);
@@ -23,6 +27,16 @@ namespace Duo
             Guid.TryParseExact(name,"D",out fileId);
             if (!conflicting && (recorded == Guid.Empty || fileId == Guid.Empty || recorded == fileId))
                 Id = recorded == Guid.Empty ? fileId : recorded;
+            Key = Provider + "|" + (Id == Guid.Empty ? path : Id.ToString("D"));
+            LastActivity = lastActivity == DateTime.MinValue ? since : lastActivity;
+            BusyUntil = busyUntil; PromptAt = promptAt;
+            Project = project;
+        }
+        internal PetActivity State(DateTime now)
+        {
+            if (Until > now) return PetActivity.Waiting;
+            if (BusyUntil <= now) return PetActivity.Idle;
+            return PromptAt <= now && (now-PromptAt).TotalSeconds < 4 ? PetActivity.Receiving : PetActivity.Working;
         }
         internal string Link(string claudeIndex)
         {

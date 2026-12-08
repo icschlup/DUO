@@ -151,11 +151,11 @@ namespace Duo
             if (updateListener != null) { updateListener.Unregister(null); updateListener = null; }
             if (updateReady != null) { updateReady.Dispose(); updateReady = null; }
         }
-        PendingSession[] Pending(DateTime now)
+        LocalSession[] Pending(DateTime now)
         {
             return c.Sessions.Concat(x.Sessions).Where(s => s.Until > now).OrderBy(s => s.Since).ToArray();
         }
-        string SessionLabel(PendingSession s,DateTime now)
+        string SessionLabel(LocalSession s,DateTime now)
         {
             int age = Math.Max(0,(int)(now-s.Since).TotalMinutes);
             return s.Provider + " · " + ui[UiLabel.WaitingState] + " · " + ui.Format(UiLabel.Minutes,age) +
@@ -176,15 +176,22 @@ namespace Duo
             choices.Closed += delegate { BeginInvoke(new Action(choices.Dispose)); };
             choices.Show(System.Windows.Forms.Cursor.Position);
         }
-        async void OpenSession(PendingSession session)
+        bool CanOpenSession(LocalSession session,bool pendingOnly)
+        {
+            if (closed || pause.Checked) return false;
+            var now = DateTime.UtcNow;
+            return c.Sessions.Concat(x.Sessions).Any(s => s.Key == session.Key && s.State(now) != PetActivity.Idle &&
+                (!pendingOnly || (s.Until > now && s.Since == session.Since)));
+        }
+        async void OpenSession(LocalSession session,bool pendingOnly = true)
         {
             try
             {
-                if (closed || pause.Checked || !Pending(DateTime.UtcNow).Any(s=>s.Claude==session.Claude && s.Id==session.Id && s.Since==session.Since)) return;
+                if (!CanOpenSession(session,pendingOnly)) return;
                 if (session.FocusIdentifiedTerminal()) return;
                 string index = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Claude","claude-code-sessions");
                 string link = await Task.Run(() => session.Link(index));
-                if (closed || pause.Checked || !Pending(DateTime.UtcNow).Any(s => s.Claude == session.Claude && s.Id == session.Id && s.Since == session.Since)) return;
+                if (!CanOpenSession(session,pendingOnly)) return;
                 if (link != null) { LaunchSession(link); return; }
             }
             catch (Exception ex) {
@@ -192,7 +199,7 @@ namespace Duo
                     ex is InvalidOperationException || ex is System.Security.SecurityException)) throw;
             }
             if (!closed) MessageBox.Show(this,ui[UiLabel.SessionUnavailable] + "\n\n"+session.Provider+" · "+
-                (session.Id == Guid.Empty ? "—" : session.Id.ToString("D")),ui[UiLabel.OpenDecision],MessageBoxButtons.OK,MessageBoxIcon.Information);
+                (session.Id == Guid.Empty ? "—" : session.Id.ToString("D")),ui[pendingOnly ? UiLabel.OpenDecision : UiLabel.OngoingSessions],MessageBoxButtons.OK,MessageBoxIcon.Information);
         }
         static void LaunchRegistered(string link)
         {

@@ -59,7 +59,7 @@ namespace Duo
         internal long? Tokens;
         internal DateTime Activity, Captured, PromptAt, BusyUntil, WaitingUntil;
         internal DateTime CompletedAt;
-        internal readonly List<PendingSession> Sessions = new List<PendingSession>();
+        internal readonly List<LocalSession> Sessions = new List<LocalSession>();
         internal Window Short, Week;
         internal bool Partial, Missing, Fault;
         internal bool RecentUsage(DateTime now) { return Activity != DateTime.MinValue && now >= Activity && now - Activity < TimeSpan.FromSeconds(90); }
@@ -91,6 +91,7 @@ namespace Duo
         internal DateTime CompletedAt;
         internal string TurnId;
         internal Guid SessionId;
+        internal string Project;
         internal bool ConflictingSession;
         internal readonly Dictionary<string, DateTime> Requests = new Dictionary<string, DateTime>();
         internal readonly MemoryStream Line = new MemoryStream();
@@ -252,19 +253,29 @@ namespace Duo
             }
             result.Short = Window.Fresh(result.Short, result.Captured, now);
             result.Week = Window.Fresh(result.Week, result.Captured, now);
+            var latest = new Dictionary<string,LocalSession>(StringComparer.OrdinalIgnoreCase);
             foreach (var file in files)
             {
                 var cursor = file.Value;
                 if (cursor.CompletedAt > result.CompletedAt) result.CompletedAt = cursor.CompletedAt;
-                if (cursor.PromptAt > result.PromptAt) result.PromptAt = cursor.PromptAt;
-                if (cursor.BusyUntil > result.BusyUntil) result.BusyUntil = cursor.BusyUntil;
                 foreach (string id in cursor.Requests.Where(p => p.Value <= now).Select(p => p.Key).ToArray())
                     cursor.Requests.Remove(id);
-                foreach (var until in cursor.Requests.Values)
-                    if (until > result.WaitingUntil) result.WaitingUntil = until;
-                if (cursor.Requests.Count > 0)
-                    result.Sessions.Add(new PendingSession(claude,file.Key,cursor.Requests.Values.Min().AddMinutes(-10),
-                        cursor.Requests.Values.Max(),cursor.SessionId,cursor.ConflictingSession));
+                if (cursor.SignalAt <= now.AddMinutes(-10)) continue;
+                bool waiting = cursor.Requests.Count > 0;
+                var session = new LocalSession(claude,file.Key,waiting ? cursor.Requests.Values.Min().AddMinutes(-10) : DateTime.MinValue,
+                    waiting ? cursor.Requests.Values.Max() : DateTime.MinValue,cursor.SessionId,cursor.ConflictingSession,
+                    cursor.SignalAt,cursor.BusyUntil,cursor.PromptAt,cursor.Project);
+                LocalSession previous;
+                if (!latest.TryGetValue(session.Key,out previous) || session.LastActivity > previous.LastActivity ||
+                    (session.LastActivity == previous.LastActivity && session.State(now) == PetActivity.Idle))
+                    latest[session.Key] = session;
+            }
+            foreach (var session in latest.Values)
+            {
+                if (session.PromptAt > result.PromptAt) result.PromptAt = session.PromptAt;
+                if (session.BusyUntil > result.BusyUntil) result.BusyUntil = session.BusyUntil;
+                if (session.Until > result.WaitingUntil) result.WaitingUntil = session.Until;
+                if (session.State(now) != PetActivity.Idle) result.Sessions.Add(session);
             }
             return result;
         }
@@ -313,6 +324,18 @@ namespace Duo
             DateTime when = Fields.Time(record);
             if (when == DateTime.MinValue || when > now.AddSeconds(2)) return;
             string type = Fields.Get(record, "type") as string;
+            if (c.Project == null)
+            {
+                string cwd = claude ? Fields.Get(record,"cwd") as string :
+                    type == "session_meta" ? Fields.Get(Fields.Get(record,"payload"),"cwd") as string : null;
+                if (!String.IsNullOrWhiteSpace(cwd))
+                {
+                    string clean = cwd.TrimEnd('/','\\');
+                    int split = clean.LastIndexOfAny(new[] { '/', '\\' });
+                    string leaf = clean.Substring(split+1);
+                    if (leaf.Length > 0 && leaf.Length <= 255 && !leaf.Any(Char.IsControl)) c.Project = leaf;
+                }
+            }
             string session = claude ? Fields.Get(record,"sessionId") as string :
                 type == "session_meta" ? Fields.Get(Fields.Get(record,"payload"),"id") as string : null;
             Guid sessionId;
